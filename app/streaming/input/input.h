@@ -5,6 +5,7 @@
 
 #include "SDL_compat.h"
 
+#include <QPair>
 #include <QSet>
 #include <QStringList>
 
@@ -34,6 +35,8 @@ struct GamepadState {
     uint16_t accelReportPeriodMs;
     float lastAccelEventData[SDL_arraysize(SDL_ControllerSensorEvent::data)];
     uint32_t lastAccelEventTime;
+
+    uint32_t touchpadFingersDown[2];
 #endif
 
     int buttons;
@@ -144,6 +147,8 @@ public:
 
     void releaseAllEmulatedMouseButtons();
 
+    void raiseAllInput();
+
     void notifyMouseLeave();
 
     void notifyFocusLost();
@@ -178,6 +183,7 @@ private:
         KeyComboTogglePointerRegionLock,
         KeyComboQuitAndExit,
         KeyComboToggleKeyboardGrab,
+        KeyComboStreamMenu,
         KeyComboMax
     };
 
@@ -261,6 +267,7 @@ private:
     SDL_TimerID m_DragTimer;
     char m_DragButton;
     int m_NumFingersDown;
+    QSet<QPair<SDL_TouchID, SDL_FingerID>> m_TouchesDown;
 
     static const int k_ButtonMap[];
 };

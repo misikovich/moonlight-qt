@@ -7,6 +7,8 @@ import Session 1.0
 import SystemProperties 1.0
 
 Item {
+    id: streamSegue
+
     property Session session
     property string appName
     property string stageText : isResume ? qsTr("Resuming %1...").arg(appName) :
@@ -62,6 +64,24 @@ Item {
 
     function sessionFinished(portTestResult)
     {
+        // Reconnect if new settings were applied from the stream menu
+        var nextSession = session.takeRestartSession()
+        if (nextSession && !streamSegueErrorDialog.text) {
+            // Show the Qt window again while we reconnect
+            window.visible = true
+
+            // The new session waits for this one to be cleaned up in initialize().
+            // Pass a URL so the new segue is created in the StackView's context,
+            // since ours is destroyed along with this segue.
+            stackView.replace(streamSegue, "qrc:/gui/StreamSegue.qml", {
+                                  "appName": appName,
+                                  "session": nextSession,
+                                  "isResume": true,
+                                  "quitAfter": quitAfter
+                              }, StackView.Immediate)
+            return
+        }
+
         if (portTestResult !== 0 && portTestResult !== -1 && streamSegueErrorDialog.text) {
             streamSegueErrorDialog.text += "\n\n" + qsTr("This PC's Internet connection is blocking Moonlight. Streaming over the Internet may not work while connected to this network.")
         }
@@ -154,8 +174,11 @@ Item {
             // in the hintText control itself to synchronize
             // with Session.exec() which requires no concurrent
             // gamepad usage.
-            hintText.text = qsTr("Tip:") + " " + qsTr("Press %1 to disconnect your session").arg(SdlGamepadKeyNavigation.getConnectedGamepads() > 0 ?
-                                                  qsTr("Start+Select+L1+R1") : qsTr("Ctrl+Alt+Shift+Q"))
+            var hasGamepads = SdlGamepadKeyNavigation.getConnectedGamepads() > 0
+            hintText.text = qsTr("Tip:") + " " + qsTr("Press %1 to disconnect your session").arg(hasGamepads ?
+                                                  qsTr("Start+Select+L1+R1") : qsTr("Ctrl+Alt+Shift+Q")) + "\n" +
+                            qsTr("Press %1 to open the stream menu").arg(hasGamepads ?
+                                                  qsTr("Select+L1+R1+Y") : qsTr("Ctrl+Alt+Shift+O"))
 
             // Stop GUI gamepad usage now
             SdlGamepadKeyNavigation.disable()
@@ -228,6 +251,7 @@ Item {
         anchors.bottomMargin: 50
         anchors.horizontalCenter: parent.horizontalCenter
         font.pointSize: 18
+        horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
 
         wrapMode: Text.Wrap
