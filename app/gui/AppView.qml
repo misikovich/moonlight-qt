@@ -1,351 +1,560 @@
 import QtQuick 2.9
 import QtQuick.Controls 2.2
-import QtQuick.Controls.Material 2.2
+import QtQuick.Window 2.2
+import QtQml 2.2
 
 import AppModel 1.0
 import ComputerManager 1.0
-import SdlGamepadKeyNavigation 1.0
 
-CenteredGridView {
+import "console"
+
+// The apps of one PC, on a single shelf
+FocusScope {
+    id: appView
+
     property string computerUuid
-    property AppModel appModel : createModel()
     property bool showHiddenGames
     property bool showGames
+    property bool waking: false
+    property bool touched: false     // The user has picked a tile
 
-    id: appGrid
+    readonly property var pc: {
+        pcRegistry.revision
+        return pcRegistry.find(computerUuid)
+    }
+    readonly property bool online: !!pc && pc.online && pc.paired
+    readonly property Item current: shelf.currentItem
+
     focus: true
-    activeFocusOnTab: true
-    topMargin: 20
-    bottomMargin: 5
-    cellWidth: 230; cellHeight: 297;
 
-    function computerLost()
-    {
-        // Go back to the PC view on PC loss
-        stackView.pop()
-    }
-
-    Component.onCompleted: {
-        // Don't show any highlighted item until interacting with them.
-        // We do this here instead of onActivated to avoid losing the user's
-        // selection when backing out of a different page of the app.
-        currentIndex = -1
-    }
-
-    StackView.onActivated: {
-        appModel.computerLost.connect(computerLost)
-
-        // Highlight the first item if a gamepad is connected
-        if (currentIndex === -1 && SdlGamepadKeyNavigation.getConnectedGamepads() > 0) {
-            currentIndex = 0
-        }
-
-        if (!showGames && !showHiddenGames) {
-            // Check if there's a direct launch app
-            var directLaunchAppIndex = model.getDirectLaunchAppIndex();
-            if (directLaunchAppIndex >= 0) {
-                // Start the direct launch app if nothing else is running
-                currentIndex = directLaunchAppIndex
-                currentItem.launchOrResumeSelectedApp(false)
-
-                // Set showGames so we will not loop when the stream ends
-                showGames = true
-            }
-        }
-    }
-
-    StackView.onDeactivating: {
-        appModel.computerLost.disconnect(computerLost)
-    }
+    // The model needs the PC, so create it after our properties are set
+    property AppModel appModel: createModel()
 
     function createModel()
     {
-        var model = Qt.createQmlObject('import AppModel 1.0; AppModel {}', appGrid, '')
+        var model = Qt.createQmlObject('import AppModel 1.0; AppModel {}', appView, '')
         model.initialize(ComputerManager, computerUuid, showHiddenGames)
         return model
     }
 
-    model: appModel
+    function updateBackdrop() {
+        if (StackView.status === StackView.Active || StackView.status === StackView.Activating) {
+            backdrop.show(current && !current.placeholder ? current.art : "", false)
+        }
+    }
 
-    delegate: NavigableItemDelegate {
-        width: 220; height: 287;
-        grid: appGrid
+    onCurrentChanged: updateBackdrop()
+    StackView.onActivating: updateBackdrop()
 
-        property alias appContextMenu: appContextMenuLoader.item
-        property alias appNameText: appNameTextLoader.item
+    StackView.onActivated: {
+        updateBackdrop()
+        directLaunch()
+    }
 
-        // Dim the app if it's hidden
-        opacity: model.hidden ? 0.4 : 1.0
+    onPcChanged: {
+        if (!pc) {
+            // The PC was removed
+            leaveTimer.start()
+        }
+    }
 
-        Image {
-            property bool isPlaceholder: false
+    onOnlineChanged: {
+        if (online) {
+            waking = false
+            directLaunch()
+        }
+    }
 
-            id: appIcon
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 10
-            source: model.boxart
-
-            onSourceSizeChanged: {
-                // Nearly all of Nvidia's official box art does not match the dimensions of placeholder
-                // images, however the one known exception is Overcooked. Therefore, we only execute
-                // the image size checks if this is not an app collector game. We know the officially
-                // supported games all have box art, so this check is not required.
-                if (!model.appCollectorGame &&
-                    ((sourceSize.width === 130 && sourceSize.height === 180) || // GFE 2.0 placeholder image
-                     (sourceSize.width === 628 && sourceSize.height === 888) || // GFE 3.0 placeholder image
-                     (sourceSize.width === 200 && sourceSize.height === 266)))  // Our no_app_image.png
-                {
-                    isPlaceholder = true
-                }
-                else
-                {
-                    isPlaceholder = false
-                }
-
-                width = 200
-                height = 267
-            }
-
-            // Display a tooltip with the full name if it's truncated
-            ToolTip.text: model.name
-            ToolTip.delay: 1000
-            ToolTip.timeout: 5000
-            ToolTip.visible: (parent.hovered || parent.highlighted) && (!appNameText || appNameText.truncated)
+    function directLaunch() {
+        if (StackView.status !== StackView.Active || showGames || showHiddenGames || !online) {
+            return
         }
 
-        Loader {
-            active: model.running
-            asynchronous: true
-            anchors.fill: appIcon
-
-            sourceComponent: Item {
-                RoundButton {
-                    // Don't steal focus from the toolbar buttons
-                    focusPolicy: Qt.NoFocus
-
-                    anchors.horizontalCenterOffset: appIcon.isPlaceholder ? -47 : 0
-                    anchors.verticalCenterOffset: appIcon.isPlaceholder ? -75 : -60
-                    anchors.centerIn: parent
-                    implicitWidth: 85
-                    implicitHeight: 85
-
-                    icon.source: "qrc:/res/play_arrow_FILL1_wght700_GRAD200_opsz48.svg"
-                    icon.width: 75
-                    icon.height: 75
-
-                    onClicked: {
-                        launchOrResumeSelectedApp(true)
-                    }
-
-                    ToolTip.text: qsTr("Resume Game")
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 3000
-                    ToolTip.visible: hovered
-
-                    Material.background: "#D0808080"
-                }
-
-                RoundButton {
-                    // Don't steal focus from the toolbar buttons
-                    focusPolicy: Qt.NoFocus
-
-                    anchors.horizontalCenterOffset: appIcon.isPlaceholder ? 47 : 0
-                    anchors.verticalCenterOffset: appIcon.isPlaceholder ? -75 : 60
-                    anchors.centerIn: parent
-                    implicitWidth: 85
-                    implicitHeight: 85
-
-                    icon.source: "qrc:/res/stop_FILL1_wght700_GRAD200_opsz48.svg"
-                    icon.width: 75
-                    icon.height: 75
-
-                    onClicked: {
-                        doQuitGame()
-                    }
-
-                    ToolTip.text: qsTr("Quit Game")
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 3000
-                    ToolTip.visible: hovered
-
-                    Material.background: "#D0808080"
-                }
-            }
+        // Start the direct launch app if nothing else is running
+        var index = appModel.getDirectLaunchAppIndex()
+        if (index >= 0) {
+            select(index, true)
+            // Set showGames so we will not loop when the stream ends
+            showGames = true
+            launch(false)
         }
+    }
 
-        Loader {
-            id: appNameTextLoader
-            active: appIcon.isPlaceholder
+    Timer {
+        id: leaveTimer
+        interval: 1
+        onTriggered: stackView.pop(null)
+    }
 
-            // This loader is not asynchronous to avoid noticeable differences
-            // in the time in which the text loads for each game.
+    // Stop waiting for a PC that doesn't wake up
+    Timer {
+        running: appView.waking
+        interval: 60000
+        onTriggered: appView.waking = false
+    }
 
-            width: appIcon.width
-            height: model.running ? 175 : appIcon.height
-
-            anchors.left: appIcon.left
-            anchors.right: appIcon.right
-            anchors.bottom: appIcon.bottom
-
-            sourceComponent: Label {
-                id: appNameText
-                text: model.name
-                font.pointSize: 22
-                leftPadding: 20
-                rightPadding: 20
-                verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                elide: Text.ElideRight
-            }
+    function select(index, center) {
+        if (shelf.count === 0) {
+            return
         }
+        touched = true
+        shelf.currentIndex = Math.max(0, Math.min(shelf.count - 1, index))
+        shelf.reveal(center)
+    }
 
-        function launchOrResumeSelectedApp(quitExistingApp)
-        {
-            if (appGrid.StackView.status !== StackView.Active) {
-                return
-            }
+    // Start on the game that can be resumed
+    Instantiator {
+        model: appView.appModel
 
-            var runningId = appModel.getRunningAppId()
-            if (runningId !== 0 && runningId !== model.appid) {
-                if (quitExistingApp) {
-                    quitAppDialog.appName = appModel.getRunningAppName()
-                    quitAppDialog.segueToStream = true
-                    quitAppDialog.nextAppName = model.name
-                    quitAppDialog.nextAppId = model.appid
-                    quitAppDialog.open()
-                }
+        QtObject {
+            readonly property bool ready: model.running && !appView.touched
+            readonly property int row: index
+            onReadyChanged: startOnRunning()
+            Component.onCompleted: startOnRunning()
 
-                return
-            }
-
-            var component = Qt.createComponent("StreamSegue.qml")
-            stackView.push(component, {
-                               "appName": model.name,
-                               "session": appModel.createSessionForApp(model.appid),
-                               "isResume": runningId === model.appid
-                           })
-        }
-
-        onClicked: {
-            // Only allow clicking on the box art for non-running games.
-            // For running games, buttons will appear to resume or quit which
-            // will handle starting the game and clicks on the box art will
-            // be ignored.
-            if (!model.running) {
-                launchOrResumeSelectedApp(true)
-            }
-        }
-
-        onPressAndHold: {
-            // popup() ensures the menu appears under the mouse cursor
-            if (appContextMenu.popup) {
-                appContextMenu.popup()
-            }
-            else {
-                // Qt 5.9 doesn't have popup()
-                appContextMenu.open()
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.RightButton;
-            onClicked: {
-                parent.pressAndHold()
-            }
-        }
-
-        Keys.onReturnPressed: {
-            // Open the app context menu if activated via the gamepad or keyboard
-            // for running games. If the game isn't running, the above onClicked
-            // method will handle the launch.
-            if (model.running) {
-                // This will be keyboard/gamepad driven so use
-                // open() instead of popup()
-                appContextMenu.open()
-            }
-        }
-
-        Keys.onEnterPressed: {
-            // Open the app context menu if activated via the gamepad or keyboard
-            // for running games. If the game isn't running, the above onClicked
-            // method will handle the launch.
-            if (model.running) {
-                // This will be keyboard/gamepad driven so use
-                // open() instead of popup()
-                appContextMenu.open()
-            }
-        }
-
-        Keys.onMenuPressed: {
-            // This will be keyboard/gamepad driven so use open() instead of popup()
-            appContextMenu.open()
-        }
-
-        function doQuitGame() {
-            if (appGrid.StackView.status !== StackView.Active) {
-                return
-            }
-
-            quitAppDialog.appName = appModel.getRunningAppName()
-            quitAppDialog.segueToStream = false
-            quitAppDialog.open()
-        }
-
-        Loader {
-            id: appContextMenuLoader
-            asynchronous: true
-            sourceComponent: NavigableMenu {
-                id: appContextMenu
-                initiator: appContextMenuLoader.parent
-                NavigableMenuItem {
-                    text: model.running ? qsTr("Resume Game") : qsTr("Launch Game")
-                    onTriggered: launchOrResumeSelectedApp(true)
-                }
-                NavigableMenuItem {
-                    text: qsTr("Quit Game")
-                    onTriggered: doQuitGame()
-                    visible: model.running
-                }
-                NavigableMenuItem {
-                    checkable: true
-                    checked: model.directLaunch
-                    text: qsTr("Direct Launch")
-                    onTriggered: appModel.setAppDirectLaunch(model.index, !model.directLaunch)
-                    enabled: !model.hidden
-
-                    ToolTip.text: qsTr("Launch this app immediately when the host is selected, bypassing the app selection grid.")
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 3000
-                    ToolTip.visible: hovered
-                }
-                NavigableMenuItem {
-                    checkable: true
-                    checked: model.hidden
-                    text: qsTr("Hide Game")
-                    onTriggered: appModel.setAppHidden(model.index, !model.hidden)
-                    enabled: model.hidden || (!model.running && !model.directLaunch)
-
-                    ToolTip.text: qsTr("Hide this game from the app grid. To access hidden games, right-click on the host and choose %1.").arg(qsTr("View All Apps"))
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 5000
-                    ToolTip.visible: hovered
+            function startOnRunning() {
+                if (ready) {
+                    shelf.currentIndex = row
+                    settle.restart()
                 }
             }
         }
     }
 
-    Row {
-        anchors.centerIn: parent
-        spacing: 5
-        visible: appGrid.count === 0
+    // Main action of the selected tile
+    function activate() {
+        if (!online) {
+            wake()
+        }
+        else {
+            launch(true)
+        }
+    }
 
-        Label {
-            text: qsTr("This computer doesn't seem to have any applications or some applications are hidden")
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.Wrap
+    function wake() {
+        if (!pc || pc.statusUnknown || waking) {
+            return
+        }
+        if (pc.online) {
+            // It forgot about us
+            pcPanel.pair(computerUuid)
+        }
+        else if (pc.wakeable) {
+            waking = true
+            pcRegistry.model.wakeComputer(pc.row)
+        }
+    }
+
+    function launch(quitExistingApp)
+    {
+        var app = current
+        if (StackView.status !== StackView.Active || !app) {
+            return
+        }
+
+        var runningId = appModel.getRunningAppId()
+        if (runningId !== 0 && runningId !== app.appId) {
+            if (quitExistingApp) {
+                quitAppDialog.appName = appModel.getRunningAppName()
+                quitAppDialog.segueToStream = true
+                quitAppDialog.nextAppName = app.appName
+                quitAppDialog.nextAppId = app.appId
+                quitAppDialog.nextArt = app.placeholder ? "" : app.art
+                quitAppDialog.open()
+            }
+
+            return
+        }
+
+        stackView.push("qrc:/gui/StreamSegue.qml", {
+                           "opacity": 0,
+                           "appName": app.appName,
+                           "art": app.placeholder ? "" : app.art,
+                           "session": appModel.createSessionForApp(app.appId),
+                           "isResume": runningId === app.appId
+                       })
+    }
+
+    function quitGame() {
+        if (StackView.status !== StackView.Active) {
+            return
+        }
+
+        quitAppDialog.appName = appModel.getRunningAppName()
+        quitAppDialog.segueToStream = false
+        quitAppDialog.open()
+    }
+
+    function options() {
+        if (current) {
+            appMenu.app = current
+            appMenu.initiator = current
+            appMenu.parent = current
+            appMenu.x = (current.width - appMenu.width) / 2
+            appMenu.y = current.height + 14 * Theme.u
+            appMenu.open()
+        }
+    }
+
+    // Back opens the PC list, since this is the home screen for a single PC
+    function handleBack() {
+        pcPanel.openList()
+        return true
+    }
+
+    Keys.onLeftPressed: select(shelf.currentIndex - 1, true)
+    Keys.onRightPressed: select(shelf.currentIndex + 1, true)
+    Keys.onReturnPressed: activate()
+    Keys.onEnterPressed: activate()
+    Keys.onUpPressed: pcPanel.openList()
+    Keys.onMenuPressed: options()
+    Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_O) {
+            options()
+        }
+        else if (event.key === Qt.Key_Home) {
+            select(0, true)
+        }
+        else if (event.key === Qt.Key_End) {
+            select(shelf.count - 1, true)
+        }
+        else {
+            return
+        }
+        event.accepted = true
+    }
+
+    MouseArea {
+        property real travel: 0
+
+        anchors.fill: parent
+        acceptedButtons: Qt.NoButton
+        onWheel: function(event) {
+            travel += event.angleDelta.y + event.angleDelta.x
+            if (Math.abs(travel) >= 120) {
+                appView.select(shelf.currentIndex - Math.round(travel / 120), true)
+                travel = 0
+            }
+        }
+    }
+
+    ListView {
+        id: shelf
+
+        readonly property real tile: Math.round(168 * Theme.u)
+        readonly property real total: count * (tile + spacing) - spacing
+        readonly property real sideMargin: Math.max(72 * Theme.u, (width - total) / 2)
+
+        width: parent.width
+        height: tile + 90 * Theme.u
+        y: Math.round(parent.height / 2 - tile / 2 - 6 * Theme.u)
+        orientation: ListView.Horizontal
+        spacing: Math.round(22 * Theme.u)
+        leftMargin: sideMargin
+        rightMargin: sideMargin
+        cacheBuffer: tile * 4
+        boundsBehavior: Flickable.DragOverBounds
+        interactive: total > width - 144 * Theme.u
+        keyNavigationEnabled: false
+        highlightFollowsCurrentItem: false
+        currentIndex: 0
+        opacity: appView.pc && !appView.online && !appView.pc.statusUnknown ? 0.35 : 1
+        Behavior on opacity { NumberAnimation { duration: 400 } }
+
+        model: appView.appModel
+
+        // Scrolls to the selected tile. The tiles only move for the mouse if they have to.
+        function reveal(center) {
+            var tileX = currentIndex * (tile + spacing)
+            var target
+            if (center) {
+                target = tileX + tile / 2 - width / 2
+            }
+            else if (tileX < contentX + 40 * Theme.u) {
+                target = tileX - 72 * Theme.u
+            }
+            else if (tileX + tile > contentX + width - 40 * Theme.u) {
+                target = tileX + tile - width + 72 * Theme.u
+            }
+            else {
+                return
+            }
+            scroll.stop()
+            scroll.from = contentX
+            scroll.to = Math.max(originX - leftMargin, Math.min(originX + total + rightMargin - width, target))
+            scroll.start()
+        }
+
+        // Stay on the selected tile when the window size changes
+        onSideMarginChanged: settle.restart()
+        onWidthChanged: settle.restart()
+        onTotalChanged: settle.restart()
+
+        Timer {
+            id: settle
+            interval: 0
+            onTriggered: {
+                var max = shelf.originX + shelf.total + shelf.rightMargin - shelf.width
+                var wanted = shelf.currentIndex * (shelf.tile + shelf.spacing) + shelf.tile / 2 - shelf.width / 2
+                scroll.stop()
+                shelf.contentX = Math.max(shelf.originX - shelf.leftMargin, Math.min(max, wanted))
+            }
+        }
+
+        NumberAnimation {
+            id: scroll
+            target: shelf
+            property: "contentX"
+            duration: Theme.slow
+            easing.type: Easing.Bezier
+            easing.bezierCurve: Theme.easeOut
+        }
+
+        delegate: Item {
+            id: app
+
+            readonly property string appName: model.name
+            readonly property int appId: model.appid
+            readonly property string art: "" + model.boxart
+            readonly property bool running: model.running
+            readonly property bool hidden: model.hidden
+            readonly property bool directLaunch: model.directLaunch
+            readonly property int row: index
+            readonly property bool selected: ListView.isCurrentItem
+
+            // The provider gives a 1x1 image for placeholder covers
+            readonly property bool placeholder: cover.status !== Image.Ready || cover.implicitWidth <= 1
+
+            onPlaceholderChanged: if (selected) appView.updateBackdrop()
+            onArtChanged: if (selected) appView.updateBackdrop()
+
+            width: shelf.tile
+            height: shelf.tile
+
+            // Dim the app if it's hidden
+            opacity: hidden ? 0.4 : 1
+            Behavior on opacity { NumberAnimation { duration: 260 } }
+
+            Item {
+                id: tileBody
+                width: parent.width
+                height: parent.height
+                opacity: 0
+                scale: tileMouse.pressed ? 0.95 : 1
+                transform: Translate { y: 44 * Theme.u * tileBody.drop }
+
+                // How far below its place it still is, from 1 to 0. The animation can't set
+                // the distance itself, because resizing the window would then reset it.
+                property real drop: 1
+
+                Behavior on scale { NumberAnimation { duration: Theme.medium; easing.type: Easing.OutQuart } }
+
+                SequentialAnimation {
+                    running: true
+                    PauseAnimation { duration: 40 + 45 * Math.min(index, 8) }
+                    ParallelAnimation {
+                        NumberAnimation { target: tileBody; property: "opacity"; to: 1; duration: 260 }
+                        NumberAnimation { target: tileBody; property: "drop"; to: 0; duration: 580; easing.type: Easing.OutQuart }
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: width / 6
+                    color: Theme.card
+                    visible: cover.opacity < 1
+
+                    Txt {
+                        anchors.fill: parent
+                        anchors.margins: 14 * Theme.u
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideRight
+                        text: app.appName
+                        size: 18
+                        font.weight: Font.DemiBold
+                        color: Theme.textSoft
+                    }
+                }
+
+                Image {
+                    id: cover
+                    anchors.fill: parent
+                    source: Theme.art("tile/" + Math.ceil(shelf.tile * Screen.devicePixelRatio), app.art)
+                    opacity: app.placeholder ? 0 : 1
+                    Behavior on opacity { NumberAnimation { duration: 260 } }
+                }
+
+            }
+
+            Txt {
+                anchors.top: parent.bottom
+                anchors.topMargin: 24 * Theme.u
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: shelf.tile + 100 * Theme.u
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: app.appName
+                size: 18
+                font.weight: Font.DemiBold
+                opacity: app.selected ? 1 : 0
+                visible: opacity > 0
+
+                // The old name is almost gone before the new one shows up
+                Behavior on opacity { NumberAnimation { duration: app.selected ? 220 : 90; easing.type: app.selected ? Easing.InQuad : Easing.OutQuad } }
+            }
+
+            MouseArea {
+                id: tileMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onPositionChanged: if (!scroll.running && !app.selected) appView.select(index, false)
+                onClicked: function(event) {
+                    appView.select(index, false)
+                    if (event.button === Qt.RightButton) {
+                        appView.options()
+                    }
+                    else {
+                        appView.activate()
+                    }
+                }
+                onPressAndHold: {
+                    appView.select(index, false)
+                    appView.options()
+                }
+            }
+        }
+
+        // White ring that slides to the selected tile
+        Rectangle {
+            parent: shelf.contentItem
+            readonly property real gap: 8 * Theme.u
+
+            x: shelf.originX + shelf.currentIndex * (shelf.tile + shelf.spacing) - gap
+            y: -gap
+            z: 2
+            width: shelf.tile + 2 * gap
+            height: width
+            radius: shelf.tile / 6 + gap
+            color: "transparent"
+            border.color: "#ffffff"
+            border.width: 3 * Theme.u
+            opacity: shelf.count > 0 && ringDelay.shown ? 1 : 0
+            Behavior on x { enabled: ringDelay.shown; NumberAnimation { duration: 420; easing.type: Easing.OutQuart } }
+            Behavior on opacity { NumberAnimation { duration: 260 } }
+
+            Timer {
+                id: ringDelay
+                property bool shown: false
+                interval: 320
+                running: true
+                onTriggered: shown = true
+            }
+        }
+    }
+
+    Txt {
+        anchors.centerIn: parent
+        visible: shelf.count === 0
+        width: Math.min(parent.width - 144 * Theme.u, 640 * Theme.u)
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        size: 20
+        color: Theme.textSoft
+        text: appView.pc && appView.pc.statusUnknown ? qsTr("Looking for %1").arg(appView.pc.name)
+                                                     : appView.online ? qsTr("This computer doesn't seem to have any applications or some applications are hidden")
+                                                                      : ""
+    }
+
+    // Replaces the name below the shelf while the PC can't be used
+    Column {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: shelf.y + shelf.tile + 74 * Theme.u
+        spacing: 16 * Theme.u
+        opacity: appView.pc && !appView.online && !appView.pc.statusUnknown ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 300 } }
+
+        Txt {
+            anchors.horizontalCenter: parent.horizontalCenter
+            size: 17
+            color: Theme.textSoft
+            text: !appView.pc ? "" : appView.waking ? qsTr("Waking up %1").arg(appView.pc.name)
+                                                    : appView.pc.online ? qsTr("%1 needs to be paired again").arg(appView.pc.name)
+                                                                        : qsTr("Can't reach %1").arg(appView.pc.name)
+        }
+
+        PushButton {
+            anchors.horizontalCenter: parent.horizontalCenter
+            activeFocusOnTab: false
+            kind: "primary"
+            visible: !!appView.pc && !appView.waking && (appView.pc.online || appView.pc.wakeable)
+            text: appView.pc && appView.pc.online ? qsTr("Pair") : qsTranslate("PcView", "Wake PC")
+            onClicked: appView.wake()
+        }
+    }
+
+    HintBar {
+        x: 56 * Theme.u
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24 * Theme.u
+        hints: {
+            var list = []
+            if (appView.online && appView.current) {
+                list.push({ "button": "A", "text": appView.current.running ? qsTr("Resume") : qsTr("Start"),
+                            "texts": [qsTr("Resume"), qsTr("Start")], "action": appView.activate })
+            }
+            else if (appView.pc && !appView.pc.statusUnknown && !appView.waking && (appView.pc.online || appView.pc.wakeable)) {
+                list.push({ "button": "A", "text": appView.pc.online ? qsTr("Pair") : qsTr("Wake up"), "action": appView.wake })
+            }
+            list.push({ "button": "B", "text": qsTr("Switch PC"), "action": pcPanel.openList })
+            if (appView.current) {
+                list.push({ "button": "X", "text": qsTr("Options"), "action": appView.options })
+            }
+            list.push({ "button": "Y", "text": qsTranslate("main", "Settings"), "action": window.openSettings })
+            return list
+        }
+    }
+
+    NavigableMenu {
+        id: appMenu
+        property var app: null
+
+        NavigableMenuItem {
+            text: appMenu.app && appMenu.app.running ? qsTr("Resume Game") : qsTr("Launch Game")
+            visible: appView.online
+            onTriggered: appView.launch(true)
+        }
+        NavigableMenuItem {
+            text: qsTr("Quit Game")
+            visible: appView.online && !!appMenu.app && appMenu.app.running
+            onTriggered: appView.quitGame()
+        }
+        NavigableMenuItem {
+            checkable: true
+            checked: !!appMenu.app && appMenu.app.directLaunch
+            text: qsTr("Direct Launch")
+            enabled: !!appMenu.app && !appMenu.app.hidden
+            onTriggered: appModel.setAppDirectLaunch(appMenu.app.row, !appMenu.app.directLaunch)
+
+            ToolTip.text: qsTr("Launch this app immediately when the host is selected, bypassing the app selection grid.")
+            ToolTip.delay: 1000
+            ToolTip.timeout: 3000
+            ToolTip.visible: hovered
+        }
+        NavigableMenuItem {
+            checkable: true
+            checked: !!appMenu.app && appMenu.app.hidden
+            text: qsTr("Hide Game")
+            enabled: !!appMenu.app && (appMenu.app.hidden || (!appMenu.app.running && !appMenu.app.directLaunch))
+            onTriggered: appModel.setAppHidden(appMenu.app.row, !appMenu.app.hidden)
+
+            ToolTip.text: qsTr("Hide this game from the app grid. To access hidden games, right-click on the host and choose %1.").arg(qsTr("View All Apps"))
+            ToolTip.delay: 1000
+            ToolTip.timeout: 5000
+            ToolTip.visible: hovered
         }
     }
 
@@ -355,35 +564,32 @@ CenteredGridView {
         property bool segueToStream : false
         property string nextAppName: ""
         property int nextAppId: 0
+        property string nextArt: ""
         text:qsTr("Are you sure you want to quit %1? Any unsaved progress will be lost.").arg(appName)
         standardButtons: Dialog.Yes | Dialog.No
 
         function quitApp() {
-            var component = Qt.createComponent("QuitSegue.qml")
-            var params = {"appName": appName, "quitRunningAppFn": function() { appModel.quitRunningApp() }}
+            var params = {
+                "opacity": 0,
+                "appName": appName,
+                "quitRunningAppFn": function() { appModel.quitRunningApp() },
+                "nextAppName": "",
+                "nextSession": null
+            }
             if (segueToStream) {
+                // Store the session and app name if we're going to stream after
+                // successfully quitting the old app.
                 var nextSession = appModel.createSessionForApp(nextAppId)
                 if (nextSession !== null) {
-                    // Store the session and app name if we're going to stream after
-                    // successfully quitting the old app.
                     params.nextAppName = nextAppName
                     params.nextSession = nextSession
+                    params.nextArt = nextArt
                 }
-                else {
-                    params.nextAppName = null
-                    params.nextSession = null
-                }
-            }
-            else {
-                params.nextAppName = null
-                params.nextSession = null
             }
 
-            stackView.push(component, params)
+            stackView.push("qrc:/gui/QuitSegue.qml", params)
         }
 
         onAccepted: quitApp()
     }
-
-    ScrollBar.vertical: ScrollBar {}
 }

@@ -6,6 +6,7 @@
 #include <Limelight.h>
 #include "SDL_compat.h"
 #include "utils.h"
+#include "path.h"
 
 #ifdef HAVE_FFMPEG
 #include "video/ffmpeg.h"
@@ -33,9 +34,13 @@
 #include <openssl/rand.h>
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QRunnable>
 #include <QThread>
 #include <QThreadPool>
+#include <QTimer>
 #include <QSvgRenderer>
 #include <QPainter>
 #include <QImage>
@@ -51,6 +56,16 @@
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QQuickOpenGLUtils>
 #endif
+
+// Time for StreamSegue to fade to black, and for the window to show up again afterwards
+#define UI_FADE_MS 240
+#define UI_RESTORE_MS 80
+
+// Time for the window of the UI to turn into the window of the stream, and back
+#define WINDOW_CROSSFADE_MS 260
+
+// Hide the UI even if the first frame of the stream takes longer than this
+#define MAX_UI_OVERLAP_MS 3000
 
 #define CONN_TEST_SERVER "qt.conntest.moonlight-stream.org"
 
@@ -71,6 +86,7 @@ CONNECTION_LISTENER_CALLBACKS Session::k_ConnCallbacks = {
 
 Session* Session::s_ActiveSession;
 QSemaphore Session::s_ActiveSessionSemaphore(1);
+SDL_atomic_t Session::s_FrameRendered;
 
 static void drainPendingSessionEvents()
 {
@@ -607,6 +623,12 @@ Session::Session(QSharedPointer<NvComputer> computer, NvApp& app, StreamingPrefe
       m_AudioSampleCount(0),
       m_DropAudioEndTime(0),
       m_StreamMenu(m_OverlayManager),
+      m_StreamFade(m_OverlayManager),
+      m_HideQtWindow(false),
+      m_UiSwitchTime(0),
+      m_CrossfadeWindows(false),
+      m_CrossfadeStartTime(0),
+      m_RestoreWindowFrame(false),
       m_StreamMenuRestoreCapture(false),
       m_RestartPreferences(nullptr),
       m_AppliedRows(0),
@@ -1641,6 +1663,17 @@ void Session::setFullscreenFlag(Uint32 fullScreenFlag)
                      SDL_GetError());
     }
 
+    // The window never had its normal size and frame if the stream started in fullscreen
+    if (fullScreenFlag == 0 && m_RestoreWindowFrame) {
+        m_RestoreWindowFrame = false;
+
+        int x, y, width, height;
+        getWindowDimensions(m_StreamConfig.width, m_StreamConfig.height, false, x, y, width, height);
+        SDL_SetWindowBordered(m_Window, SDL_TRUE);
+        SDL_SetWindowSize(m_Window, width, height);
+        SDL_SetWindowPosition(m_Window, x, y);
+    }
+
 #ifdef Q_OS_DARWIN
     // SDL on macOS has a bug that causes the window size to be reset to crazy
     // large dimensions when exiting out of true fullscreen mode. We can work
@@ -1853,14 +1886,18 @@ bool Session::startConnectionAsync()
     // that value and not second guess them.
     if (m_Preferences->enableYUV444 &&
         !(m_StreamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_YUV444) &&
-        m_StreamConfig.bitrate == StreamingPreferences::getDefaultBitrate(m_StreamConfig.width,
-                                                                          m_StreamConfig.height,
-                                                                          m_StreamConfig.fps,
-                                                                          true)) {
-        m_StreamConfig.bitrate = StreamingPreferences::getDefaultBitrate(m_StreamConfig.width,
-                                                                         m_StreamConfig.height,
-                                                                         m_StreamConfig.fps,
-                                                                         false);
+        m_StreamConfig.bitrate == StreamingPreferences::getBitrateForQuality(m_StreamConfig.width,
+                                                                             m_StreamConfig.height,
+                                                                             m_StreamConfig.fps,
+                                                                             true,
+                                                                             m_Preferences->bitrateQuality,
+                                                                             m_Preferences->unlockBitrate)) {
+        m_StreamConfig.bitrate = StreamingPreferences::getBitrateForQuality(m_StreamConfig.width,
+                                                                            m_StreamConfig.height,
+                                                                            m_StreamConfig.fps,
+                                                                            false,
+                                                                            m_Preferences->bitrateQuality,
+                                                                            m_Preferences->unlockBitrate);
     }
 
     int err = LiStartConnection(&hostInfo, &m_StreamConfig, &k_ConnCallbacks,
@@ -1930,10 +1967,25 @@ void Session::openStreamMenu(bool fromGamepad)
         m_InputHandler->setCaptureActive(false);
     }
 
+    // The menu takes over the overlay
+    m_StreamFade.cancel();
+
+    QVector<StreamingPreferences::WindowMode> windowModes;
+    if (canChangeWindowMode()) {
+#ifdef Q_OS_DARWIN
+        // See setWindowMode()
+        windowModes = { m_FullScreenMode, StreamingPreferences::WM_WINDOWED };
+#else
+        windowModes = { StreamingPreferences::WM_FULLSCREEN, StreamingPreferences::WM_FULLSCREEN_DESKTOP,
+                        StreamingPreferences::WM_WINDOWED };
+#endif
+    }
+
+    m_StreamMenu.setApp(m_App.name, m_Computer->name,
+                        QDir(Path::getBoxArtCacheDir()).filePath(QString("%1/%2.png").arg(m_Computer->uuid).arg(m_App.id)));
     m_StreamMenu.open(m_Window, getCurrentStreamSettings(), getSavedStreamSettings(),
-                      m_OverlayManager.isOverlayEnabled(Overlay::OverlayDebug),
                       fromGamepad, m_Preferences->swapFaceButtons, m_AppliedRows,
-                      SDL_AtomicGet(&m_AudioVolume), canChangeWindowMode());
+                      SDL_AtomicGet(&m_AudioVolume), windowModes);
 }
 
 void Session::closeStreamMenu()
@@ -2003,6 +2055,17 @@ bool Session::handleStreamMenuEvent(const SDL_Event& event)
         m_StreamMenu.refresh();
         return consumed;
 
+    case StreamMenu::Action::SetWindowMode:
+        setWindowMode(m_StreamMenu.getWindowMode());
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Changing display mode to %d from stream menu",
+                    (int)getCurrentWindowMode());
+
+        // Remember this so a later Save includes it, like in applySettings()
+        m_AppliedRows |= StreamMenu::RowMaskDisplayMode;
+        m_StreamMenu.setCurrentWindowMode(getCurrentWindowMode(), true);
+        return consumed;
+
     case StreamMenu::Action::QuitStream:
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Quitting stream from stream menu");
@@ -2022,9 +2085,6 @@ bool Session::handleStreamMenuEvent(const SDL_Event& event)
         break;
 
     case StreamMenu::Action::ApplySettings:
-        if (applyWindowMode()) {
-            return consumed;
-        }
         applySettings(m_StreamMenu.getSelectedSettings());
         break;
 
@@ -2040,18 +2100,13 @@ bool Session::handleStreamMenuEvent(const SDL_Event& event)
             m_StreamMenu.setSavedSettings(getSavedStreamSettings());
             return consumed;
         }
-        if (applyWindowMode()) {
-            m_StreamMenu.setSavedSettings(getSavedStreamSettings());
-            return consumed;
-        }
 
         applySettings(settings);
         break;
     }
     }
 
-    // All remaining actions end this session
-    m_StreamMenu.close();
+    // All remaining actions end this session. The menu fades out along with the stream.
 
     SDL_Event quitEvent;
     quitEvent.type = SDL_QUIT;
@@ -2059,27 +2114,6 @@ bool Session::handleStreamMenuEvent(const SDL_Event& event)
     SDL_PushEvent(&quitEvent);
 
     return consumed;
-}
-
-bool Session::applyWindowMode()
-{
-    if (!m_StreamMenu.hasOnlyDisplayModeChange()) {
-        return false;
-    }
-
-    StreamingPreferences::WindowMode windowMode = m_StreamMenu.getSelectedSettings().windowMode;
-    if (!setWindowMode(windowMode)) {
-        return false;
-    }
-
-    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                "Changing display mode to %d from stream menu",
-                (int)windowMode);
-
-    // Remember this so a later Save includes it, like in applySettings()
-    m_AppliedRows |= StreamMenu::RowMaskDisplayMode;
-    m_StreamMenu.setCurrentWindowMode(getCurrentWindowMode(), true);
-    return true;
 }
 
 void Session::applySettings(const StreamMenu::StreamSettings& settings)
@@ -2101,9 +2135,9 @@ void Session::applySettings(const StreamMenu::StreamSettings& settings)
         prefs->windowMode = settings.windowMode;
     }
     if (prefs->autoAdjustBitrate) {
-        prefs->bitrateKbps = StreamingPreferences::getDefaultBitrate(prefs->width, prefs->height,
-                                                                     prefs->fps, prefs->enableYUV444);
+        prefs->bitrateKbps = prefs->getAutoBitrate();
     }
+    prefs->showPerformanceOverlay = m_OverlayManager.isOverlayEnabled(Overlay::OverlayDebug);
 
     delete m_RestartPreferences;
     m_RestartPreferences = prefs;
@@ -2147,13 +2181,9 @@ void Session::saveSettings(const StreamMenu::StreamSettings& settings, unsigned 
     // The default bitrate only depends on the resolution and frame rate
     if (rows & (StreamMenu::RowMaskResolution | StreamMenu::RowMaskFrameRate)) {
         if (saved->autoAdjustBitrate) {
-            saved->bitrateKbps = StreamingPreferences::getDefaultBitrate(saved->width, saved->height,
-                                                                         saved->fps, saved->enableYUV444);
+            saved->bitrateKbps = saved->getAutoBitrate();
         }
-        if (global->autoAdjustBitrate) {
-            global->setProperty("bitrateKbps", StreamingPreferences::getDefaultBitrate(global->width, global->height,
-                                                                                       global->fps, global->enableYUV444));
-        }
+        global->updateAutoBitrate();
     }
 
     saved->save();
@@ -2239,6 +2269,7 @@ void Session::dispatchDeferredCleanup()
     // This must be called after the decoder is deleted, because
     // the renderer may want to interact with the window.
     if (m_Window != nullptr) {
+        restoreUiAfterStream();
         SDL_DestroyWindow(m_Window);
         m_Window = nullptr;
     }
@@ -2258,6 +2289,167 @@ void Session::dispatchDeferredCleanup()
     QThreadPool::globalInstance()->start(new DeferredSessionCleanupTask(this));
 }
 
+// The UI is still visible when we get here. It fades to black, and stays below the
+// stream until that shows its first frame, so the desktop never flashes up.
+void Session::prepareUiForStream()
+{
+    QEventLoop loop;
+    QTimer::singleShot(UI_FADE_MS, &loop, &QEventLoop::quit);
+    loop.exec(QEventLoop::ExcludeUserInputEvents);
+
+    m_HideQtWindow = m_QtWindow != nullptr;
+    m_UiSwitchTime = SDL_GetTicks();
+    if (!canOverlapUi()) {
+        hideQtWindow();
+    }
+}
+
+bool Session::canOverlapUi()
+{
+#ifdef Q_OS_DARWIN
+    // Fullscreen windows have their own space on macOS. Other windows
+    // have a different size than the UI, so they fade into each other.
+    const bool fullScreen = m_Window != nullptr ? (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN) != 0
+                                                : m_IsFullScreen;
+    return !fullScreen && m_QtWindow != nullptr &&
+           !(m_QtWindow->windowStates() & (Qt::WindowFullScreen | Qt::WindowMinimized));
+#else
+    // Without a desktop environment, only one window can use the display
+    return m_IsFullScreen && WMUtils::isRunningDesktopEnvironment();
+#endif
+}
+
+void Session::hideQtWindow()
+{
+    if (m_HideQtWindow) {
+        m_HideQtWindow = false;
+        m_QtWindow->setVisible(false);
+        if (m_CrossfadeWindows) {
+            m_CrossfadeWindows = false;
+            SDL_SetWindowOpacity(m_Window, 1);
+            m_QtWindow->setOpacity(1);
+        }
+
+        // Qt doesn't process events while we are streaming
+        QGuiApplication::sync();
+    }
+}
+
+// Goes from the window of the UI to the window of the stream. One of
+// them is always opaque, so the desktop doesn't shine through.
+void Session::setCrossfade(double progress)
+{
+    SDL_SetWindowOpacity(m_Window, (float)qBound(0.01, progress * 2, 1.0));
+    m_QtWindow->setOpacity(qBound(0.0, 2 - progress * 2, 1.0));
+}
+
+// Shows the UI below the stream before the window of the stream is gone
+void Session::restoreUiAfterStream()
+{
+    m_HideQtWindow = false;
+    if (m_ShouldExit || !canOverlapUi()) {
+        return;
+    }
+
+#ifdef Q_OS_DARWIN
+    m_CrossfadeWindows = true;
+    setCrossfade(1);
+#endif
+
+    // StreamSegue decides whether the UI is needed again
+    emit streamClosing();
+    if (m_QtWindow != nullptr && m_QtWindow->isVisible()) {
+        QEventLoop loop;
+
+        if (m_CrossfadeWindows) {
+            QElapsedTimer clock;
+            clock.start();
+
+            QTimer timer;
+            timer.setTimerType(Qt::PreciseTimer);
+            connect(&timer, &QTimer::timeout, &loop, [this, &clock, &loop]() {
+                const double progress = 1 - (double)clock.elapsed() / WINDOW_CROSSFADE_MS;
+                setCrossfade(progress);
+                if (progress <= 0) {
+                    loop.quit();
+                }
+            });
+            timer.start(8);
+            loop.exec(QEventLoop::ExcludeUserInputEvents);
+            m_CrossfadeWindows = false;
+            return;
+        }
+
+        QTimer::singleShot(UI_RESTORE_MS, &loop, &QEventLoop::quit);
+        loop.exec(QEventLoop::ExcludeUserInputEvents);
+    }
+
+    if (m_CrossfadeWindows) {
+        m_CrossfadeWindows = false;
+        m_QtWindow->setOpacity(1);
+    }
+}
+
+// Returns true if this must be called again soon
+bool Session::tickAnimations()
+{
+    const bool frameRendered = SDL_AtomicGet(&s_FrameRendered) != 0;
+
+    if (m_HideQtWindow && ((frameRendered && m_VideoDecoder != nullptr) ||
+                           SDL_GetTicks() - m_UiSwitchTime > MAX_UI_OVERLAP_MS)) {
+        if (m_CrossfadeWindows && m_CrossfadeStartTime == 0) {
+            m_CrossfadeStartTime = SDL_GetTicks();
+        }
+
+        const double progress = m_CrossfadeWindows ?
+                    (double)(SDL_GetTicks() - m_CrossfadeStartTime) / WINDOW_CROSSFADE_MS : 1;
+        if (progress < 1) {
+            setCrossfade(progress);
+        }
+        else {
+            hideQtWindow();
+        }
+    }
+
+    if (m_StreamFade.isActive()) {
+        m_StreamFade.tick(frameRendered);
+    }
+    if (m_StreamMenu.needsTick()) {
+        m_StreamMenu.tick();
+    }
+    return m_HideQtWindow || m_StreamFade.isActive() || m_StreamMenu.needsTick();
+}
+
+void Session::fadeOutStream()
+{
+    if (m_VideoDecoder == nullptr || m_UnexpectedTermination) {
+        return;
+    }
+
+    const QImage menu = m_StreamMenu.getVisiblePanel();
+    m_StreamFade.fadeOut(m_Window, menu, [this]() {
+        SDL_Delay(4);
+        SDL_PumpEvents();
+
+        // Some renderers draw on this thread. All other events are obsolete by now
+        // and will be dropped during cleanup.
+        SDL_Event event;
+        while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_USEREVENT, SDL_USEREVENT) > 0) {
+            if (event.user.code == SDL_CODE_FRAME_READY) {
+                m_VideoDecoder->renderFrameOnMainThread();
+            }
+            else if (event.user.code == SDL_CODE_GAMECONTROLLER_SET_ADAPTIVE_TRIGGERS) {
+                SDL_free(event.user.data2);
+            }
+        }
+    });
+}
+
+void Session::notifyFrameRendered()
+{
+    SDL_AtomicSet(&s_FrameRendered, 1);
+}
+
 void Session::exec()
 {
     // If the connection failed, clean up and abort the connection.
@@ -2271,6 +2463,8 @@ void Session::exec()
     // we've emitted from the async connection thread.
     QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
     QCoreApplication::sendPostedEvents();
+
+    prepareUiForStream();
 
     int x, y, width, height;
     getWindowDimensions(m_StreamConfig.width, m_StreamConfig.height, false, x, y, width, height);
@@ -2294,6 +2488,20 @@ void Session::exec()
 
     // We always want a resizable window with High DPI enabled
     Uint32 defaultWindowFlags = SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE;
+
+    // SDL shows the window before it enters fullscreen, so don't show it until it
+    // covers the display like a fullscreen window. Wayland doesn't have this problem.
+    m_RestoreWindowFrame = m_IsFullScreen && canOverlapUi() && strcmp(SDL_GetCurrentVideoDriver(), "wayland") != 0;
+    if (m_RestoreWindowFrame) {
+        defaultWindowFlags |= SDL_WINDOW_HIDDEN;
+    }
+
+#ifdef Q_OS_DARWIN
+    m_CrossfadeWindows = canOverlapUi();
+    if (m_CrossfadeWindows) {
+        defaultWindowFlags |= SDL_WINDOW_HIDDEN;
+    }
+#endif
 
     // If we're starting in windowed mode and the Moonlight GUI is maximized or
     // minimized, match that with the streaming window.
@@ -2379,11 +2587,27 @@ void Session::exec()
     // for if/when we enter full-screen mode.
     updateOptimalWindowDisplayMode();
 
+    if (m_RestoreWindowFrame) {
+        SDL_Rect bounds;
+        if (SDL_GetDisplayBounds(SDL_GetWindowDisplayIndex(m_Window), &bounds) == 0) {
+            SDL_SetWindowBordered(m_Window, SDL_FALSE);
+            SDL_SetWindowSize(m_Window, bounds.w, bounds.h);
+            SDL_SetWindowPosition(m_Window, bounds.x, bounds.y);
+        }
+        SDL_ShowWindow(m_Window);
+    }
+
+    if (m_CrossfadeWindows) {
+        setCrossfade(0);
+        SDL_ShowWindow(m_Window);
+    }
+
     // Enter full screen if requested
     if (m_IsFullScreen) {
         SDL_SetWindowFullscreen(m_Window, m_FullScreenFlag);
     }
 
+    bool firstDecoder = true;
     bool needsFirstEnterCapture = false;
     bool needsPostDecoderCreationCapture = false;
 
@@ -2440,6 +2664,8 @@ void Session::exec()
     // because we want to suspend all Qt processing until the stream is over.
     SDL_Event event;
     for (;;) {
+        const int maxWaitMs = tickAnimations() ? 4 : 1000;
+
 #if SDL_VERSION_ATLEAST(2, 0, 18) && !defined(STEAM_LINK)
         // SDL 2.0.18 has a proper wait event implementation that uses platform
         // support to block on events rather than polling on Windows, macOS, X11,
@@ -2450,11 +2676,13 @@ void Session::exec()
         // NB: This behavior was introduced in SDL 2.0.16, but had a few critical
         // issues that could cause indefinite timeouts, delayed joystick detection,
         // and other problems.
-        if (!SDL_WaitEventTimeout(&event, 1000)) {
+        if (!SDL_WaitEventTimeout(&event, maxWaitMs)) {
             presence.runCallbacks();
             continue;
         }
 #else
+        Q_UNUSED(maxWaitMs);
+
         // We explicitly use SDL_PollEvent() and SDL_Delay() because
         // SDL_WaitEvent() has an internal SDL_Delay(10) inside which
         // blocks this thread too long for high polling rate mice and high
@@ -2480,6 +2708,7 @@ void Session::exec()
         case SDL_QUIT:
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                         "Quit event received");
+            fadeOutStream();
             goto DispatchDeferredCleanup;
 
         case SDL_USEREVENT:
@@ -2640,6 +2869,7 @@ void Session::exec()
 
                     // Redraw the stream menu for the new window size
                     m_StreamMenu.refresh();
+                    m_StreamFade.refresh();
                     break;
                 }
             }
@@ -2732,6 +2962,15 @@ void Session::exec()
             m_InputHandler->updatePointerRegionLock();
 
             SDL_UnlockMutex(m_DecoderLock);
+
+            if (firstDecoder) {
+                firstDecoder = false;
+                SDL_AtomicSet(&s_FrameRendered, 0);
+                m_StreamFade.fadeIn(m_Window);
+            }
+            else {
+                m_StreamFade.refresh();
+            }
 
             // The new renderer needs the stream menu drawn again, if it can draw it at all
             if (m_StreamMenu.isOpen()) {

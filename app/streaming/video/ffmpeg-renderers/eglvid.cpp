@@ -218,9 +218,9 @@ void EGLRenderer::renderOverlay(Overlay::OverlayType type, int viewportWidth, in
             overlayRect.y = viewportHeight - newSurface->h;
         }
         else if (type == Overlay::OverlayStreamMenu) {
-            // Center
+            // Bottom center
             overlayRect.x = (viewportWidth - newSurface->w) / 2;
-            overlayRect.y = (viewportHeight - newSurface->h) / 2;
+            overlayRect.y = 0;
         } else {
             SDL_assert(false);
         }

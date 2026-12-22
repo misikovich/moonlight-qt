@@ -99,6 +99,9 @@ void OverlayManager::updateOverlaySurface(OverlayType type, SDL_Surface* surface
         QReadLocker lock(&m_OverlayRendererLock);
         if (m_Overlays[type].enabled && m_Renderer != nullptr) {
             m_Renderer->notifyOverlayUpdated(type);
+            if (m_Redraw) {
+                m_Redraw();
+            }
         }
     }
 
@@ -137,10 +140,11 @@ SDL_Color OverlayManager::getOverlayColor(OverlayType type)
     return m_Overlays[type].color;
 }
 
-void OverlayManager::setOverlayRenderer(IOverlayRenderer* renderer)
+void OverlayManager::setOverlayRenderer(IOverlayRenderer* renderer, std::function<void()> redraw)
 {
     QWriteLocker lock(&m_OverlayRendererLock);
     m_Renderer = renderer;
+    m_Redraw = redraw;
 }
 
 bool OverlayManager::isOverlaySupported(OverlayType type)
@@ -165,6 +169,9 @@ void OverlayManager::notifyOverlayUpdated(OverlayType type)
         }
 
         m_Renderer->notifyOverlayUpdated(type);
+        if (m_Redraw) {
+            m_Redraw();
+        }
 
         if (oldSurface != nullptr) {
             SDL_FreeSurface(oldSurface);

@@ -44,6 +44,9 @@ public:
 
     void renderOnMainThread();
 
+    // Renders the last frame again if there is no newer one. Can be called on any thread.
+    void redraw();
+
 private:
     static int vsyncThread(void* context);
 
@@ -54,6 +57,8 @@ private:
     void enqueueFrameForRenderingAndUnlock(AVFrame* frame);
 
     void renderFrame(AVFrame* frame);
+
+    void redrawLastFrame();
 
     void dropFrameForEnqueue(QQueue<AVFrame*>& queue);
 
@@ -70,6 +75,7 @@ private:
     AVFrame* m_DeferredFreeFrame;
     bool m_Stopping;
     bool m_VsyncPending;
+    bool m_RedrawPending;
 
     IVsyncSource* m_VsyncSource;
     IFFmpegRenderer* m_VsyncRenderer;

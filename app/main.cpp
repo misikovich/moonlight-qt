@@ -4,11 +4,13 @@
 #include <QQmlContext>
 #include <QIcon>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QMutex>
 #include <QtDebug>
 #include <QNetworkProxy>
 #include <QNetworkProxyFactory>
 #include <QFont>
+#include <QFontDatabase>
 #include <QCursor>
 #include <QElapsedTimer>
 #include <QTemporaryFile>
@@ -61,6 +63,9 @@
 #include "utils.h"
 #include "gui/computermodel.h"
 #include "gui/appmodel.h"
+#include "gui/backdropgradient.h"
+#include "gui/consoleimageprovider.h"
+#include "gui/frameanimationdriver.h"
 #include "backend/autoupdatechecker.h"
 #include "backend/computermanager.h"
 #include "backend/systemproperties.h"
@@ -984,6 +989,7 @@ int main(int argc, char *argv[])
     // Register our C++ types for QML
     qmlRegisterType<ComputerModel>("ComputerModel", 1, 0, "ComputerModel");
     qmlRegisterType<AppModel>("AppModel", 1, 0, "AppModel");
+    qmlRegisterType<BackdropGradient>("BackdropGradient", 1, 0, "BackdropGradient");
     qmlRegisterUncreatableType<Session>("Session", 1, 0, "Session", "Session cannot be created from QML");
     qmlRegisterSingletonType<ComputerManager>("ComputerManager", 1, 0,
                                               "ComputerManager",
@@ -1011,6 +1017,14 @@ int main(int argc, char *argv[])
                                                        return StreamingPreferences::get(qmlEngine);
                                                    });
 
+    // The console-style UI and the stream menu share one typeface
+    for (const char* style : {"Light", "Regular", "SemiBold", "Bold"}) {
+        QFontDatabase::addApplicationFont(QString(":/fonts/Manrope-%1.ttf").arg(style));
+    }
+    QFont appFont("Manrope");
+    appFont.setPointSizeF(app.font().pointSizeF());
+    app.setFont(appFont);
+
     // Create the identity manager on the main thread
     IdentityManager::get();
 
@@ -1035,6 +1049,7 @@ int main(int argc, char *argv[])
     }
 
     QQmlApplicationEngine engine;
+    engine.addImageProvider("console", new ConsoleImageProvider());
     QString initialView;
     bool hasGUI = true;
 
@@ -1089,10 +1104,22 @@ int main(int argc, char *argv[])
         engine.rootContext()->setContextProperty("initialView", initialView);
         engine.rootContext()->setContextProperty("isGuiLaunch", commandLineParserResult == GlobalCommandLineParser::NormalStartRequested);
 
+        // The basic render loop doesn't pace animations on its own
+        FrameAnimationDriver* animationDriver = nullptr;
+        if (qgetenv("QSG_RENDER_LOOP") == "basic") {
+            animationDriver = new FrameAnimationDriver(&app);
+            animationDriver->install();
+        }
+
         // Load the main.qml file
         engine.load(QUrl(QStringLiteral("qrc:/gui/main.qml")));
         if (engine.rootObjects().isEmpty())
             return -1;
+
+        QQuickWindow* mainWindow = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        if (animationDriver != nullptr && mainWindow != nullptr) {
+            animationDriver->setWindow(mainWindow);
+        }
     }
 
     int err = app.exec();

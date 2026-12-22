@@ -85,6 +85,11 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
     }
     case UuidRole:
         return computer->uuid;
+    case KnownRole:
+        // The pair state isn't known until the PC responds for the first time,
+        // but we only have a certificate for PCs that we paired with before.
+        return computer->pairState == NvComputer::PS_PAIRED ||
+               (computer->pairState == NvComputer::PS_UNKNOWN && !computer->serverCert.isNull());
     default:
         return QVariant();
     }
@@ -114,6 +119,7 @@ QHash<int, QByteArray> ComputerModel::roleNames() const
     names[ServerSupportedRole] = "serverSupported";
     names[DetailsRole] = "details";
     names[UuidRole] = "uuid";
+    names[KnownRole] = "known";
 
     return names;
 }

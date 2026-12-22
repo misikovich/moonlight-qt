@@ -22,6 +22,24 @@
         <file>res/baseline-error_outline-24px.svg</file>
         <file>res/baseline-check_circle_outline-24px.svg</file>
         <file>res/discord.svg</file>
+        <file>fonts/Manrope-Light.ttf</file>
+        <file>fonts/Manrope-Regular.ttf</file>
+        <file>fonts/Manrope-SemiBold.ttf</file>
+        <file>fonts/Manrope-Bold.ttf</file>
+        <file>res/console/moon.svg</file>
+        <file>res/console/gear.svg</file>
+        <file>res/console/monitor.svg</file>
+        <file>res/console/plus.svg</file>
+        <file>res/console/chevron_down.svg</file>
+        <file>res/console/chevron_left.svg</file>
+        <file>res/console/chevron_right.svg</file>
+        <file>res/console/check.svg</file>
+        <file>res/console/update.svg</file>
+        <file>res/console/power.svg</file>
+        <file>res/console/sliders.svg</file>
+        <file>res/console/speaker.svg</file>
+        <file>res/console/display.svg</file>
+        <file>res/console/close.svg</file>
         <file>languages/qml_de.ts</file>
         <file>languages/qml_de.qm</file>
         <file>languages/qml_fr.ts</file>
@@ -30,6 +48,8 @@
         <file>languages/qml_zh_CN.qm</file>
         <file>languages/qml_nb_NO.ts</file>
         <file>languages/qml_nb_NO.qm</file>
+        <file>languages/console_nb_NO.ts</file>
+        <file>languages/console_nb_NO.qm</file>
         <file>languages/qml_ru.ts</file>
         <file>languages/qml_ru.qm</file>
         <file>languages/qml_es.ts</file>

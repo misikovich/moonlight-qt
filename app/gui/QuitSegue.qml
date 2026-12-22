@@ -4,11 +4,14 @@ import QtQuick.Controls 2.2
 import ComputerManager 1.0
 import Session 1.0
 
+import "console"
+
 Item {
     property string appName
     property var quitRunningAppFn
     property Session nextSession : null
     property string nextAppName : ""
+    property string nextArt : ""
 
     property string stageText : qsTr("Quitting %1...").arg(appName)
 
@@ -17,7 +20,7 @@ Item {
         // Display a failed dialog if we got an error, and wait for it to close before popping
         if (error !== undefined) {
             nextSession = null
-            stageSpinner.visible = false
+            stageView.running = false
             errorDialog.text = error
             errorDialog.open()
             console.error(error)
@@ -28,8 +31,7 @@ Item {
         if (nextSession !== null) {
             var sessionToStart = nextSession
             nextSession = null
-            var component = Qt.createComponent("StreamSegue.qml")
-            stackView.replace(component, {"appName": nextAppName, "session": sessionToStart})
+            stackView.replace("qrc:/gui/StreamSegue.qml", {"opacity": 0, "appName": nextAppName, "art": nextArt, "session": sessionToStart})
         }
         else {
             // Exit this view
@@ -37,8 +39,13 @@ Item {
         }
     }
 
-    StackView.onActivated: {
+    StackView.onActivating: {
         // Hide the toolbar before we start loading
+        toolBar.visible = false
+        backdrop.show("", false)
+    }
+
+    StackView.onActivated: {
         toolBar.visible = false
 
         // Connect the quit completion signal
@@ -58,24 +65,12 @@ Item {
         ComputerManager.quitAppCompleted.disconnect(quitAppCompleted)
     }
 
-    Row {
-        anchors.centerIn: parent
-        spacing: 5
-
-        BusyIndicator {
-            id: stageSpinner
-            running: visible
-        }
-
-        Label {
-            id: stageLabel
-            height: stageSpinner.height
-            text: stageText
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-
-            wrapMode: Text.Wrap
-        }
+    StageView {
+        id: stageView
+        anchors.fill: parent
+        title: appName
+        text: stageText
+        busy: false
     }
 
     ErrorMessageDialog {

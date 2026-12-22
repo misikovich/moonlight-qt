@@ -3,6 +3,8 @@
 #include <QByteArray>
 #include <QReadWriteLock>
 
+#include <functional>
+
 #include "SDL_compat.h"
 #include <SDL_ttf.h>
 
@@ -44,7 +46,9 @@ public:
     SDL_Surface* getUpdatedOverlaySurface(OverlayType type);
     void updateOverlaySurface(OverlayType type, SDL_Surface* surface);
 
-    void setOverlayRenderer(IOverlayRenderer* renderer);
+    // redraw is called when a pre-rendered overlay changed, so that its animations
+    // don't have to wait for the next video frame
+    void setOverlayRenderer(IOverlayRenderer* renderer, std::function<void()> redraw = nullptr);
     bool isOverlaySupported(OverlayType type);
 
 private:
@@ -62,6 +66,7 @@ private:
         SDL_Surface* surface;
     } m_Overlays[OverlayMax];
     IOverlayRenderer* m_Renderer;
+    std::function<void()> m_Redraw;
     QByteArray m_FontData;
     QReadWriteLock m_OverlayRendererLock;
 };

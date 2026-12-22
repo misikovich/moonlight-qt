@@ -19,5 +19,29 @@
         <file>gui/NavigableDialog.qml</file>
         <file>gui/CenteredGridView.qml</file>
         <file>gui/CliPair.qml</file>
+        <file>gui/console/ActionRow.qml</file>
+        <file>gui/console/Backdrop.qml</file>
+        <file>gui/console/ChoiceRow.qml</file>
+        <file>gui/console/Header.qml</file>
+        <file>gui/console/HintBar.qml</file>
+        <file>gui/console/Icon.qml</file>
+        <file>gui/console/KeyCap.qml</file>
+        <file>gui/console/PanelRow.qml</file>
+        <file>gui/console/PanelTitle.qml</file>
+        <file>gui/console/PcActions.qml</file>
+        <file>gui/console/PcCard.qml</file>
+        <file>gui/console/PcPanel.qml</file>
+        <file>gui/console/PcRegistry.qml</file>
+        <file>gui/console/PushButton.qml</file>
+        <file>gui/console/Segmented.qml</file>
+        <file>gui/console/SettingRow.qml</file>
+        <file>gui/console/StageView.qml</file>
+        <file>gui/console/Theme.qml</file>
+        <file>gui/console/Toast.qml</file>
+        <file>gui/console/Toggle.qml</file>
+        <file>gui/console/ToggleRow.qml</file>
+        <file>gui/console/Txt.qml</file>
+        <file>gui/console/nav.js</file>
+        <file>gui/console/qmldir</file>
     </qresource>
 </RCC>

@@ -13,6 +13,7 @@
 #include "audio/renderers/renderer.h"
 #include "video/overlaymanager.h"
 #include "streammenu.h"
+#include "streamfade.h"
 
 class SupportedVideoFormatList : public QList<int>
 {
@@ -134,7 +135,13 @@ public:
 
     void openStreamMenu(bool fromGamepad);
 
+    // Called on any thread after a video frame was drawn
+    static void notifyFrameRendered();
+
 signals:
+    // The window of the stream is about to be destroyed
+    void streamClosing();
+
     void stageStarting(QString stage);
 
     void stageFailed(QString stage, int errorCode, QString failingPorts);
@@ -201,9 +208,19 @@ private:
 
     StreamMenu::StreamSettings getSavedStreamSettings();
 
-    // Applies the selected display mode without reconnecting. Returns false
-    // if a reconnect is needed for it or for other selected settings.
-    bool applyWindowMode();
+    void prepareUiForStream();
+
+    bool canOverlapUi();
+
+    void hideQtWindow();
+
+    void setCrossfade(double progress);
+
+    void restoreUiAfterStream();
+
+    bool tickAnimations();
+
+    void fadeOutStream();
 
     void applySettings(const StreamMenu::StreamSettings& settings);
 
@@ -323,6 +340,12 @@ private:
     Overlay::OverlayManager m_OverlayManager;
 
     StreamMenu m_StreamMenu;
+    StreamFade m_StreamFade;
+    bool m_HideQtWindow;
+    Uint32 m_UiSwitchTime;
+    bool m_CrossfadeWindows;
+    Uint32 m_CrossfadeStartTime;
+    bool m_RestoreWindowFrame;
     bool m_StreamMenuRestoreCapture;
     StreamingPreferences* m_RestartPreferences;
 
@@ -334,4 +357,5 @@ private:
     static CONNECTION_LISTENER_CALLBACKS k_ConnCallbacks;
     static Session* s_ActiveSession;
     static QSemaphore s_ActiveSessionSemaphore;
+    static SDL_atomic_t s_FrameRendered;
 };

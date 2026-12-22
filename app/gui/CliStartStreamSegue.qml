@@ -3,18 +3,20 @@ import QtQuick.Controls 2.2
 
 import ComputerManager 1.0
 
+import "console"
+
 Item {
     function onSearchingComputer() {
-        stageLabel.text = qsTr("Establishing connection to PC...")
+        stageView.text = qsTr("Establishing connection to PC...")
     }
 
     function onSearchingApp() {
-        stageLabel.text = qsTr("Loading app list...")
+        stageView.text = qsTr("Loading app list...")
     }
 
     function onSessionCreated(appName, session) {
-        var component = Qt.createComponent("StreamSegue.qml")
-        stackView.push(component, {
+        stackView.push("qrc:/gui/StreamSegue.qml", {
+            "opacity": 0,
             "appName": appName,
             "session": session,
             "quitAfter": true
@@ -45,23 +47,11 @@ Item {
         }
     }
 
-    Row {
-        anchors.centerIn: parent
-        spacing: 5
-
-        BusyIndicator {
-            id: stageSpinner
-            running: visible
-        }
-
-        Label {
-            id: stageLabel
-            height: stageSpinner.height
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-
-            wrapMode: Text.Wrap
-        }
+    StageView {
+        id: stageView
+        anchors.fill: parent
+        title: "Moonlight"
+        busy: false
     }
 
     ErrorMessageDialog {
@@ -79,7 +69,7 @@ Item {
         property string appName : ""
 
         function quitApp() {
-            stageLabel.text = qsTranslate("QuitSegue", "Quitting %1...").arg(appName)
+            stageView.text = qsTranslate("QuitSegue", "Quitting %1...").arg(appName)
             launcher.quitRunningApp()
         }
 
