@@ -42,11 +42,13 @@ public:
         int height;
         int fps;
         StreamingPreferences::VideoCodecConfig videoCodecConfig;
+        StreamingPreferences::WindowMode windowMode;
 
         bool operator==(const StreamSettings& other) const
         {
             return width == other.width && height == other.height &&
-                   fps == other.fps && videoCodecConfig == other.videoCodecConfig;
+                   fps == other.fps && videoCodecConfig == other.videoCodecConfig &&
+                   windowMode == other.windowMode;
         }
     };
 
@@ -55,6 +57,7 @@ public:
         RowMaskResolution = 1,
         RowMaskFrameRate = 2,
         RowMaskVideoCodec = 4,
+        RowMaskDisplayMode = 8,
     };
 
     explicit StreamMenu(Overlay::OverlayManager& overlayManager);
@@ -62,9 +65,10 @@ public:
     // appliedRows are the rows already changed by an earlier Apply in this stream.
     // The Stats tile reads the live stats overlay state, so statsOverlayEnabled is unused.
     // volume is the current client playback volume in percent.
+    // The display mode row is only shown if canChangeWindowMode is set.
     void open(SDL_Window* window, const StreamSettings& current, const StreamSettings& saved,
               bool statsOverlayEnabled, bool fromGamepad, bool swapFaceButtons, unsigned appliedRows,
-              int volume);
+              int volume, bool canChangeWindowMode);
     void close();
     bool isOpen() const;
 
@@ -73,6 +77,10 @@ public:
 
     // Called after the selected settings were saved without reconnecting
     void setSavedSettings(const StreamSettings& saved);
+
+    // Called when the display mode of the stream window changed without reconnecting.
+    // applied is set if this was done by Apply or Save rather than a key combo.
+    void setCurrentWindowMode(StreamingPreferences::WindowMode windowMode, bool applied);
 
     // Returns true if the event was consumed by the menu. Any action the
     // user selected is returned in action.
@@ -85,6 +93,10 @@ public:
 
     // Returns true if the selected settings differ from the current stream
     bool hasSettingsChanges() const;
+
+    // Returns true if the display mode is the only selected setting
+    // that differs from the current stream
+    bool hasOnlyDisplayModeChange() const;
 
     // Rows whose selection differs from the current stream, combined with
     // the rows changed by an earlier Apply (SettingsRowMask values)
@@ -106,7 +118,8 @@ private:
         RowResolution,
         RowFrameRate,
         RowVideoCodec,
-        RowApply,
+        RowDisplayMode,
+        RowApply, // All rows above are sliders
         RowMax
     };
 
@@ -142,7 +155,7 @@ private:
         QRect tiles[ItemMax];
         QRect settingsPanel;
         QRect rows[RowMax];
-        QRect tracks[RowVideoCodec + 1];
+        QRect tracks[RowApply];
         QRect buttons[ButtonMax];
         QRect volumePanel;
         QRect volumeRow;
@@ -154,6 +167,8 @@ private:
     Action activateItem(MenuItem item);
     void setSelectedItem(int item);
     void adjustRow(int row, int delta);
+    bool isRowVisible(int row) const;
+    int lastSliderRow() const;
     Action adjustVolume(int delta);
     Action setVolumeIndex(int index);
     bool canSaveSettings() const;
@@ -181,6 +196,7 @@ private:
     bool m_UsingGamepad;
     bool m_SwapFaceButtons;
     unsigned m_AppliedRows;
+    bool m_CanChangeWindowMode;
 
     int m_SelectedItem;
     bool m_ForceQuitArmed;
@@ -195,9 +211,9 @@ private:
     QVector<Option> m_VolumeOptions;
     int m_VolumeIndex;
 
-    QVector<Option> m_Options[RowVideoCodec + 1];
-    int m_OptionIndex[RowVideoCodec + 1];
-    int m_InitialIndex[RowVideoCodec + 1];
+    QVector<Option> m_Options[RowApply];
+    int m_OptionIndex[RowApply];
+    int m_InitialIndex[RowApply];
 
     // Left stick direction last used for navigation, per axis
     int m_StickDirection[2];

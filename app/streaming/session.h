@@ -182,6 +182,17 @@ private:
 
     void updateOptimalWindowDisplayMode();
 
+    // Switches between windowed (0) and an SDL fullscreen mode
+    void setFullscreenFlag(Uint32 fullScreenFlag);
+
+    // Display mode of the stream window, as chosen in the stream menu
+    bool canChangeWindowMode();
+
+    StreamingPreferences::WindowMode getCurrentWindowMode();
+
+    // Returns false if this display mode requires a reconnect
+    bool setWindowMode(StreamingPreferences::WindowMode windowMode);
+
     bool handleStreamMenuEvent(const SDL_Event& event);
 
     void closeStreamMenu();
@@ -189,6 +200,10 @@ private:
     StreamMenu::StreamSettings getCurrentStreamSettings();
 
     StreamMenu::StreamSettings getSavedStreamSettings();
+
+    // Applies the selected display mode without reconnecting. Returns false
+    // if a reconnect is needed for it or for other selected settings.
+    bool applyWindowMode();
 
     void applySettings(const StreamMenu::StreamSettings& settings);
 
@@ -277,6 +292,7 @@ private:
     SDL_mutex* m_DecoderLock;
     bool m_AudioMuted;
     Uint32 m_FullScreenFlag;
+    StreamingPreferences::WindowMode m_FullScreenMode; // Mode that m_FullScreenFlag stands for
     QQuickWindow* m_QtWindow;
     bool m_UnexpectedTermination;
     int m_TerminationErrorCode;

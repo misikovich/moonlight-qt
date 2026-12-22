@@ -961,6 +961,11 @@ bool Session::initialize(QQuickWindow* qtWindow)
         break;
     }
 
+    // This is only the mode for entering fullscreen if we're starting in windowed mode
+    m_FullScreenMode = (m_Preferences->windowMode == StreamingPreferences::WM_FULLSCREEN ||
+                        m_FullScreenFlag == SDL_WINDOW_FULLSCREEN) ?
+                StreamingPreferences::WM_FULLSCREEN : StreamingPreferences::WM_FULLSCREEN_DESKTOP;
+
 #if !SDL_VERSION_ATLEAST(2, 0, 11)
     // HACK: Using a full-screen window breaks mouse capture on the Pi's LXDE
     // GUI environment. Force the session to use windowed mode (which won't
@@ -1595,7 +1600,11 @@ void Session::updateOptimalWindowDisplayMode()
 void Session::toggleFullscreen()
 {
     bool fullScreen = !(SDL_GetWindowFlags(m_Window) & m_FullScreenFlag);
+    setFullscreenFlag(fullScreen ? m_FullScreenFlag : 0);
+}
 
+void Session::setFullscreenFlag(Uint32 fullScreenFlag)
+{
 #if defined(Q_OS_WIN32) || defined(Q_OS_DARWIN)
     // Destroy the video decoder before toggling full-screen because D3D9 can try
     // to put the window back into full-screen before we've managed to destroy
@@ -1615,16 +1624,28 @@ void Session::toggleFullscreen()
     SDL_Event event;
     event.type = SDL_RENDER_DEVICE_RESET;
     SDL_PushEvent(&event);
+#else
+    // Switching directly between the two fullscreen modes may not change the window
+    // size, so make sure the renderer adapts to the new mode and refresh rate.
+    if (fullScreenFlag != 0 && (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN)) {
+        SDL_Event event;
+        event.type = SDL_RENDER_DEVICE_RESET;
+        SDL_PushEvent(&event);
+    }
 #endif
 
     // Actually enter/leave fullscreen
-    SDL_SetWindowFullscreen(m_Window, fullScreen ? m_FullScreenFlag : 0);
+    if (SDL_SetWindowFullscreen(m_Window, fullScreenFlag) < 0) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "SDL_SetWindowFullscreen() failed: %s",
+                     SDL_GetError());
+    }
 
 #ifdef Q_OS_DARWIN
     // SDL on macOS has a bug that causes the window size to be reset to crazy
     // large dimensions when exiting out of true fullscreen mode. We can work
     // around the issue by manually resetting the position and size here.
-    if (!fullScreen && m_FullScreenFlag == SDL_WINDOW_FULLSCREEN) {
+    if (fullScreenFlag == 0 && m_FullScreenFlag == SDL_WINDOW_FULLSCREEN) {
         int x, y, width, height;
         getWindowDimensions(m_StreamConfig.width, m_StreamConfig.height, false, x, y, width, height);
         SDL_SetWindowSize(m_Window, width, height);
@@ -1637,6 +1658,48 @@ void Session::toggleFullscreen()
 
     // Input handler might need stop/stop mouse grab after changing modes
     m_InputHandler->updatePointerRegionLock();
+}
+
+bool Session::canChangeWindowMode()
+{
+    // Same conditions as for the display mode in the settings UI
+    return WMUtils::isRunningDesktopEnvironment() && m_FullScreenFlag != 0 &&
+           (m_VideoDecoder == nullptr || !m_VideoDecoder->isAlwaysFullScreen());
+}
+
+StreamingPreferences::WindowMode Session::getCurrentWindowMode()
+{
+    if (!canChangeWindowMode()) {
+        return m_Preferences->windowMode;
+    }
+
+    // This may differ from our preferences after using the fullscreen key combo
+    return (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN) ?
+                m_FullScreenMode : StreamingPreferences::WM_WINDOWED;
+}
+
+bool Session::setWindowMode(StreamingPreferences::WindowMode windowMode)
+{
+    if (windowMode == StreamingPreferences::WM_WINDOWED) {
+        setFullscreenFlag(0);
+        return true;
+    }
+
+    if (windowMode != m_FullScreenMode) {
+#ifdef Q_OS_DARWIN
+        // The fullscreen modes differ by SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES on macOS,
+        // which SDL only reads when initializing video. See comments in initialize().
+        return false;
+#else
+        m_FullScreenMode = windowMode;
+        m_FullScreenFlag = windowMode == StreamingPreferences::WM_FULLSCREEN ?
+                    SDL_WINDOW_FULLSCREEN : SDL_WINDOW_FULLSCREEN_DESKTOP;
+#endif
+    }
+
+    // The fullscreen key combo uses the same mode from now on
+    setFullscreenFlag(m_FullScreenFlag);
+    return true;
 }
 
 void Session::notifyMouseEmulationMode(bool enabled)
@@ -1870,7 +1933,7 @@ void Session::openStreamMenu(bool fromGamepad)
     m_StreamMenu.open(m_Window, getCurrentStreamSettings(), getSavedStreamSettings(),
                       m_OverlayManager.isOverlayEnabled(Overlay::OverlayDebug),
                       fromGamepad, m_Preferences->swapFaceButtons, m_AppliedRows,
-                      SDL_AtomicGet(&m_AudioVolume));
+                      SDL_AtomicGet(&m_AudioVolume), canChangeWindowMode());
 }
 
 void Session::closeStreamMenu()
@@ -1890,6 +1953,7 @@ StreamMenu::StreamSettings Session::getCurrentStreamSettings()
     settings.height = m_StreamConfig.height;
     settings.fps = m_StreamConfig.fps;
     settings.videoCodecConfig = m_Preferences->videoCodecConfig;
+    settings.windowMode = getCurrentWindowMode();
     return settings;
 }
 
@@ -1903,6 +1967,7 @@ StreamMenu::StreamSettings Session::getSavedStreamSettings()
     settings.height = saved->height;
     settings.fps = saved->fps;
     settings.videoCodecConfig = saved->videoCodecConfig;
+    settings.windowMode = saved->windowMode;
 
     delete saved;
     return settings;
@@ -1957,6 +2022,9 @@ bool Session::handleStreamMenuEvent(const SDL_Event& event)
         break;
 
     case StreamMenu::Action::ApplySettings:
+        if (applyWindowMode()) {
+            return consumed;
+        }
         applySettings(m_StreamMenu.getSelectedSettings());
         break;
 
@@ -1969,6 +2037,10 @@ bool Session::handleStreamMenuEvent(const SDL_Event& event)
 
         // No need to reconnect if we're already streaming with these settings
         if (!m_StreamMenu.hasSettingsChanges()) {
+            m_StreamMenu.setSavedSettings(getSavedStreamSettings());
+            return consumed;
+        }
+        if (applyWindowMode()) {
             m_StreamMenu.setSavedSettings(getSavedStreamSettings());
             return consumed;
         }
@@ -1989,6 +2061,27 @@ bool Session::handleStreamMenuEvent(const SDL_Event& event)
     return consumed;
 }
 
+bool Session::applyWindowMode()
+{
+    if (!m_StreamMenu.hasOnlyDisplayModeChange()) {
+        return false;
+    }
+
+    StreamingPreferences::WindowMode windowMode = m_StreamMenu.getSelectedSettings().windowMode;
+    if (!setWindowMode(windowMode)) {
+        return false;
+    }
+
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                "Changing display mode to %d from stream menu",
+                (int)windowMode);
+
+    // Remember this so a later Save includes it, like in applySettings()
+    m_AppliedRows |= StreamMenu::RowMaskDisplayMode;
+    m_StreamMenu.setCurrentWindowMode(getCurrentWindowMode(), true);
+    return true;
+}
+
 void Session::applySettings(const StreamMenu::StreamSettings& settings)
 {
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -2004,6 +2097,9 @@ void Session::applySettings(const StreamMenu::StreamSettings& settings)
     prefs->height = settings.height;
     prefs->fps = settings.fps;
     prefs->videoCodecConfig = settings.videoCodecConfig;
+    if (canChangeWindowMode()) {
+        prefs->windowMode = settings.windowMode;
+    }
     if (prefs->autoAdjustBitrate) {
         prefs->bitrateKbps = StreamingPreferences::getDefaultBitrate(prefs->width, prefs->height,
                                                                      prefs->fps, prefs->enableYUV444);
@@ -2042,6 +2138,10 @@ void Session::saveSettings(const StreamMenu::StreamSettings& settings, unsigned 
     if (rows & StreamMenu::RowMaskVideoCodec) {
         saved->videoCodecConfig = settings.videoCodecConfig;
         global->setProperty("videoCodecConfig", QVariant::fromValue(settings.videoCodecConfig));
+    }
+    if (rows & StreamMenu::RowMaskDisplayMode) {
+        saved->windowMode = settings.windowMode;
+        global->setProperty("windowMode", QVariant::fromValue(settings.windowMode));
     }
 
     // The default bitrate only depends on the resolution and frame rate
@@ -2652,9 +2752,10 @@ void Session::exec()
             m_InputHandler->handleKeyEvent(&event.key);
 
             // Key combos passed through by the stream menu (like toggling
-            // the stats overlay) may change what the menu shows
+            // the stats overlay or fullscreen) may change what the menu shows
             if (event.type == SDL_KEYDOWN && m_StreamMenu.isOpen()) {
                 m_StreamMenu.refresh();
+                m_StreamMenu.setCurrentWindowMode(getCurrentWindowMode(), false);
             }
             break;
         case SDL_MOUSEBUTTONDOWN:

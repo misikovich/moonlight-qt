@@ -139,6 +139,7 @@ StreamMenu::StreamMenu(Overlay::OverlayManager& overlayManager)
       m_UsingGamepad(false),
       m_SwapFaceButtons(false),
       m_AppliedRows(0),
+      m_CanChangeWindowMode(false),
       m_SelectedItem(ItemQuitStream),
       m_ForceQuitArmed(false),
       m_SettingsOpen(false),
@@ -159,13 +160,14 @@ StreamMenu::StreamMenu(Overlay::OverlayManager& overlayManager)
 
 void StreamMenu::open(SDL_Window* window, const StreamSettings& current, const StreamSettings& saved,
                       bool statsOverlayEnabled, bool fromGamepad, bool swapFaceButtons, unsigned appliedRows,
-                      int volume)
+                      int volume, bool canChangeWindowMode)
 {
     // The Stats tile reads the live overlay state instead
     Q_UNUSED(statsOverlayEnabled);
 
     m_Window = window;
     m_AppliedRows = appliedRows;
+    m_CanChangeWindowMode = canChangeWindowMode;
     m_UsingGamepad = fromGamepad;
     m_SwapFaceButtons = swapFaceButtons;
     m_SelectedItem = ItemQuitStream;
@@ -188,7 +190,7 @@ void StreamMenu::open(SDL_Window* window, const StreamSettings& current, const S
     }
     m_VolumeIndex = qBound(0, qRound(volume / 10.0), (int)m_VolumeOptions.size() - 1);
 
-    for (int i = 0; i <= RowVideoCodec; i++) {
+    for (int i = 0; i < RowApply; i++) {
         m_Options[i].clear();
     }
 
@@ -245,15 +247,23 @@ void StreamMenu::open(SDL_Window* window, const StreamSettings& current, const S
         { tr("AV1"), StreamingPreferences::VCC_FORCE_AV1, 0 },
     };
 
+    // Display mode
+    m_Options[RowDisplayMode] = {
+        { tr("Fullscreen"), StreamingPreferences::WM_FULLSCREEN, 0 },
+        { tr("Borderless"), StreamingPreferences::WM_FULLSCREEN_DESKTOP, 0 },
+        { tr("Windowed"), StreamingPreferences::WM_WINDOWED, 0 },
+    };
+
     StreamingPreferences::VideoCodecConfig currentCodec = normalizeCodec(current.videoCodecConfig);
 
-    for (int row = 0; row <= RowVideoCodec; row++) {
+    for (int row = 0; row < RowApply; row++) {
         m_OptionIndex[row] = 0;
         for (int i = 0; i < m_Options[row].size(); i++) {
             const Option& option = m_Options[row][i];
             if ((row == RowResolution && option.a == current.width && option.b == current.height) ||
                     (row == RowFrameRate && option.a == current.fps) ||
-                    (row == RowVideoCodec && option.a == currentCodec)) {
+                    (row == RowVideoCodec && option.a == currentCodec) ||
+                    (row == RowDisplayMode && option.a == current.windowMode)) {
                 m_OptionIndex[row] = i;
                 break;
             }
@@ -294,6 +304,32 @@ void StreamMenu::setSavedSettings(const StreamSettings& saved)
     refresh();
 }
 
+void StreamMenu::setCurrentWindowMode(StreamingPreferences::WindowMode windowMode, bool applied)
+{
+    if (!m_Open || !m_CanChangeWindowMode) {
+        return;
+    }
+
+    if (applied) {
+        // Allow this mode to be saved later
+        m_AppliedRows |= RowMaskDisplayMode;
+    }
+
+    const QVector<Option>& options = m_Options[RowDisplayMode];
+    for (int i = 0; i < options.size(); i++) {
+        if (options[i].a == windowMode) {
+            // Keep a different mode that the user selected but didn't apply yet
+            if (m_OptionIndex[RowDisplayMode] == m_InitialIndex[RowDisplayMode]) {
+                m_OptionIndex[RowDisplayMode] = i;
+            }
+            m_InitialIndex[RowDisplayMode] = i;
+            break;
+        }
+    }
+
+    refresh();
+}
+
 StreamMenu::StreamSettings StreamMenu::getSelectedSettings() const
 {
     StreamSettings settings;
@@ -302,6 +338,7 @@ StreamMenu::StreamSettings StreamMenu::getSelectedSettings() const
     settings.height = resolution.b;
     settings.fps = m_Options[RowFrameRate][m_OptionIndex[RowFrameRate]].a;
     settings.videoCodecConfig = (StreamingPreferences::VideoCodecConfig)m_Options[RowVideoCodec][m_OptionIndex[RowVideoCodec]].a;
+    settings.windowMode = (StreamingPreferences::WindowMode)m_Options[RowDisplayMode][m_OptionIndex[RowDisplayMode]].a;
     return settings;
 }
 
@@ -312,7 +349,7 @@ int StreamMenu::getVolume() const
 
 bool StreamMenu::hasSettingsChanges() const
 {
-    for (int row = 0; row <= RowVideoCodec; row++) {
+    for (int row = 0; row < RowApply; row++) {
         if (m_OptionIndex[row] != m_InitialIndex[row]) {
             return true;
         }
@@ -320,10 +357,20 @@ bool StreamMenu::hasSettingsChanges() const
     return false;
 }
 
+bool StreamMenu::hasOnlyDisplayModeChange() const
+{
+    for (int row = 0; row < RowApply; row++) {
+        if ((m_OptionIndex[row] != m_InitialIndex[row]) != (row == RowDisplayMode)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 unsigned StreamMenu::getChangedRows() const
 {
     unsigned rows = m_AppliedRows;
-    for (int row = 0; row <= RowVideoCodec; row++) {
+    for (int row = 0; row < RowApply; row++) {
         if (m_OptionIndex[row] != m_InitialIndex[row]) {
             rows |= rowMask(row);
         }
@@ -345,6 +392,9 @@ bool StreamMenu::canSaveSettings() const
         return true;
     }
     if ((changedRows & RowMaskVideoCodec) && selected.videoCodecConfig != m_SavedSettings.videoCodecConfig) {
+        return true;
+    }
+    if ((changedRows & RowMaskDisplayMode) && selected.windowMode != m_SavedSettings.windowMode) {
         return true;
     }
     return false;
@@ -385,6 +435,16 @@ void StreamMenu::setSelectedItem(int item)
     if (item != ItemVolume) {
         m_VolumeOpen = false;
     }
+}
+
+bool StreamMenu::isRowVisible(int row) const
+{
+    return row != RowDisplayMode || m_CanChangeWindowMode;
+}
+
+int StreamMenu::lastSliderRow() const
+{
+    return m_CanChangeWindowMode ? RowDisplayMode : RowVideoCodec;
 }
 
 void StreamMenu::adjustRow(int row, int delta)
@@ -505,16 +565,19 @@ StreamMenu::Action StreamMenu::navigate(Nav nav)
             if (m_SettingsRow == RowResolution) {
                 m_SettingsOpen = false;
             }
+            else if (m_SettingsRow == RowApply) {
+                m_SettingsRow = lastSliderRow();
+            }
             else {
                 m_SettingsRow--;
             }
             break;
         case NavDown:
         case NavNext:
-            if (m_SettingsRow == RowVideoCodec) {
+            if (m_SettingsRow == lastSliderRow()) {
                 focusButtonRow();
             }
-            else if (m_SettingsRow < RowVideoCodec) {
+            else if (m_SettingsRow < lastSliderRow()) {
                 m_SettingsRow++;
             }
             break;
@@ -598,7 +661,7 @@ bool StreamMenu::handleMouseEvent(const SDL_Event& event, Action& action)
         bool changed = false;
         if (m_SettingsOpen) {
             // Hovering a row focuses it, without collapsing the settings
-            for (int row = 0; row <= RowVideoCodec; row++) {
+            for (int row = 0; row < RowApply; row++) {
                 if (m_Layout.rows[row].contains(pos) && m_SettingsRow != row) {
                     m_SettingsRow = row;
                     changed = true;
@@ -652,7 +715,7 @@ bool StreamMenu::handleMouseEvent(const SDL_Event& event, Action& action)
         }
 
         if (m_SettingsOpen) {
-            for (int row = 0; row <= RowVideoCodec; row++) {
+            for (int row = 0; row < RowApply; row++) {
                 if (m_Layout.rows[row].contains(pos)) {
                     m_SettingsRow = row;
 
@@ -948,7 +1011,10 @@ StreamMenu::Layout StreamMenu::computeLayout(double s, bool settingsOpen, bool v
         const int top = y;
 
         y += gap;
-        for (int row = 0; row <= RowVideoCodec; row++) {
+        for (int row = 0; row < RowApply; row++) {
+            if (!isRowVisible(row)) {
+                continue;
+            }
             layout.rows[row] = QRect(padding, y, width - 2 * padding, rowHeight);
             layout.tracks[row] = QRect(padding + trackInset, y + qRound(42 * s),
                                        width - 2 * (padding + trackInset), qRound(4 * s));
@@ -1219,13 +1285,18 @@ void StreamMenu::render()
         painter.drawLine(m_Layout.settingsPanel.left() + 1, m_Layout.settingsPanel.top(),
                          m_Layout.settingsPanel.right() - 1, m_Layout.settingsPanel.top());
 
-        const QString rowLabels[RowVideoCodec + 1] = {
+        const QString rowLabels[RowApply] = {
             tr("Resolution"),
             tr("Frame rate"),
             tr("Video codec"),
+            tr("Display mode"),
         };
 
-        for (int row = 0; row <= RowVideoCodec; row++) {
+        for (int row = 0; row < RowApply; row++) {
+            if (!isRowVisible(row)) {
+                continue;
+            }
+
             // Changed rows show the value of the current stream as well
             QString value = m_Options[row][m_OptionIndex[row]].label;
             if (m_OptionIndex[row] != m_InitialIndex[row]) {
