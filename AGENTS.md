@@ -1,0 +1,48 @@
+# Agent notes
+
+A fork of [Moonlight PC](https://github.com/moonlight-stream/moonlight-qt) (Qt/QML and C++, SDL2, FFmpeg) that adds an in-stream Quick Menu. `master` is the main branch and regularly merges upstream.
+
+If `.dev/AGENTS.local.md` exists, read it too. It holds notes for the local machine and is never committed.
+
+## Rules
+
+- Keep changes to upstream files small. Put new code in its own files where possible, because every changed upstream line can conflict later.
+- Merge upstream, never rebase or force-push `master`. Do large work on short-lived branches and merge `master` into them often.
+- When a merge conflicts, keep both upstream's fix and our feature. Never drop one to make the conflict go away.
+- CI is manual on purpose. Keep `workflow_dispatch` as the only trigger in `.github/workflows/build.yml`.
+- Never commit secrets, IP addresses, host names, or local paths. Check screenshots for private content before committing them.
+- `README.md` is for users: plain language, what it does first. Build details go in `docs/BUILDING.md`. When upstream changes the build section of its README, port the change there.
+
+## Build and check
+
+Dependencies are listed in [docs/BUILDING.md](docs/BUILDING.md). On Linux:
+
+```sh
+git submodule update --init --recursive
+mkdir -p build/dev && cd build/dev
+qmake6 -r ../../moonlight-qt.pro && make -j8 debug     # -> build/dev/app/moonlight
+QT_QPA_PLATFORM=offscreen ./app/moonlight --version
+QT_QUICK_BACKEND=software timeout 10s xvfb-run -a ./app/moonlight   # exit 124 = stayed up
+```
+
+- QML and icons are compiled into the binary (`app/qml.qrc`, `app/resources.qrc`), so rebuild after changing them.
+- There is no automated test suite. Test streaming changes against a real Sunshine host, and say what you could not test: usually Windows, macOS, GPU decoding, HDR, and controllers.
+- To build every platform in CI: `gh workflow run build.yml --ref <branch>`.
+
+## Code map
+
+- `app/gui/`: QML screens (`PcView`, `AppView`, `SettingsView`, `StreamSegue`) and their C++ models
+- `app/backend/`: host discovery, pairing, HTTP
+- `app/settings/`: preferences and controller mappings
+- `app/streaming/`: session, input, audio, and video renderers
+- `app/cli/`: command line; `app/main.cpp`: startup
+- `moonlight-common-c/` (protocol) and `qmdnsengine/` (mDNS): submodules
+
+## Quick Menu
+
+- `app/streaming/streammenu.*`: menu state, input handling, layout, and drawing. It paints one image that is shown as `OverlayStreamMenu`.
+- `app/streaming/session.cpp`: opens the menu and carries out its actions, including reconnecting and switching display mode.
+- `app/streaming/input/`: shortcuts. Opening the menu releases everything held down on the host, and input then goes to the menu.
+- `app/gui/StreamSegue.qml`: starts the new session after a reconnect.
+- `app/streaming/video/ffmpeg-renderers/`: each renderer draws the menu centered. A renderer that can't must report it as unsupported, as `mmal.h` does. Check this whenever upstream adds or changes a renderer.
+- Apply affects only the current stream. Save also stores the values as defaults.
