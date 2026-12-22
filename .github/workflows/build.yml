@@ -4,15 +4,7 @@ permissions:
   contents: read
 
 on:
-  push:
-    branches:
-      - '**'
-      - '!renovate/**'
-    tags:
-      - '**'
-  pull_request:
-    branches:
-      - master
+  workflow_dispatch:
 
 concurrency:
   group: build-${{ github.ref }}
