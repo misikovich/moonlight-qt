@@ -50,8 +50,7 @@ In the stream settings, **Apply** changes only the current stream and **Save** a
 
 Get the latest build for Windows, macOS, or Linux from the [Releases page](https://github.com/misikovich/moonlight-qt/releases).
 
-- The current release has the Quick Menu, but not the new design yet. For that, [build it yourself](docs/BUILDING.md).
-- The builds are not signed, so Windows and macOS show a warning the first time you open them. The release notes explain how to continue.
+The builds are not signed, so Windows and macOS show a warning the first time you open them. The release notes explain how to continue.
 
 ## Get started
 
