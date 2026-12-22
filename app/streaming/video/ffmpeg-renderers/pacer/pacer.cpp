@@ -38,6 +38,7 @@ Pacer::Pacer(IFFmpegRenderer* renderer, PVIDEO_STATS videoStats) :
     m_DeferredFreeFrame(nullptr),
     m_Stopping(false),
     m_VsyncPending(false),
+    m_RedrawPending(false),
     m_VsyncSource(nullptr),
     m_VsyncRenderer(renderer),
     m_MaxVideoFps(0),
@@ -100,6 +101,9 @@ void Pacer::renderOnMainThread()
 
     m_FrameQueueLock.lock();
 
+    const bool redraw = m_RedrawPending;
+    m_RedrawPending = false;
+
     if (!m_RenderQueue.isEmpty()) {
         AVFrame* frame = m_RenderQueue.dequeue();
         m_FrameQueueLock.unlock();
@@ -108,6 +112,10 @@ void Pacer::renderOnMainThread()
     }
     else {
         m_FrameQueueLock.unlock();
+
+        if (redraw && m_DeferredFreeFrame != nullptr) {
+            redrawLastFrame();
+        }
     }
 }
 
@@ -185,8 +193,9 @@ int Pacer::renderThread(void* context)
             // the not empty condition
             QMutexLocker locker(&me->m_FrameQueueLock);
 
-            // Wait for a frame to be ready to render
-            while (!me->m_Stopping && me->m_RenderQueue.isEmpty()) {
+            // Wait for a frame to be ready to render, or for a reason to render the last one again
+            while (!me->m_Stopping && me->m_RenderQueue.isEmpty() &&
+                   !(me->m_RedrawPending && me->m_DeferredFreeFrame != nullptr)) {
                 me->m_RenderQueueNotEmpty.wait(&me->m_FrameQueueLock);
             }
 
@@ -195,10 +204,16 @@ int Pacer::renderThread(void* context)
                 break;
             }
 
-            frame = me->m_RenderQueue.dequeue();
+            frame = me->m_RenderQueue.isEmpty() ? nullptr : me->m_RenderQueue.dequeue();
+            me->m_RedrawPending = false;
         }
 
-        me->renderFrame(frame);
+        if (frame != nullptr) {
+            me->renderFrame(frame);
+        }
+        else {
+            me->redrawLastFrame();
+        }
     }
 
     // Stop any further overlay callbacks
@@ -359,7 +374,7 @@ bool Pacer::initialize(SDL_Window* window, int maxVideoFps, bool enablePacing)
     m_VsyncRenderer->prepareToRender();
 
     // Tell overlay manager to use this frontend renderer
-    Session::get()->getOverlayManager().setOverlayRenderer(m_VsyncRenderer);
+    Session::get()->getOverlayManager().setOverlayRenderer(m_VsyncRenderer, [this]() { redraw(); });
 
     if (m_VsyncRenderer->isRenderThreadSupported()) {
         m_RenderThread = SDL_CreateThread(Pacer::renderThread, "PacerRender", this);
@@ -373,6 +388,37 @@ void Pacer::signalVsync()
     QMutexLocker locker(&m_FrameQueueLock);
     m_VsyncPending = true;
     m_VsyncSignalled.wakeOne();
+}
+
+void Pacer::redraw()
+{
+    if (!m_VsyncRenderer->isFrameRedrawSupported()) {
+        return;
+    }
+
+    QMutexLocker locker(&m_FrameQueueLock);
+    if (m_RedrawPending) {
+        return;
+    }
+    m_RedrawPending = true;
+
+    if (m_VsyncRenderer->isRenderThreadSupported()) {
+        m_RenderQueueNotEmpty.wakeOne();
+    }
+    else {
+        SDL_Event event;
+        event.type = SDL_USEREVENT;
+        event.user.code = SDL_CODE_FRAME_READY;
+        SDL_PushEvent(&event);
+    }
+}
+
+// This doesn't count towards the video statistics
+void Pacer::redrawLastFrame()
+{
+    m_VsyncRenderer->acquireRenderLock();
+    m_VsyncRenderer->renderFrame(m_DeferredFreeFrame);
+    m_VsyncRenderer->releaseRenderLock();
 }
 
 void Pacer::renderFrame(AVFrame* frame)
@@ -389,6 +435,7 @@ void Pacer::renderFrame(AVFrame* frame)
 
     m_VideoStats->totalRenderTimeUs += (afterRender - beforeRender);
     m_VideoStats->renderedFrames++;
+    Session::notifyFrameRendered();
 
     // Wait until after next frame to free this one to ensure the GPU
     // doesn't stall or read garbage if the backing buffer gets returned

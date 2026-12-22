@@ -66,6 +66,8 @@ public:
           m_MetalLayer(nullptr),
           m_MetalDisplayLink(nullptr),
           m_DisplayLinkDelegate(nullptr),
+          m_LastMenuUpdate(0),
+          m_FastDisplayLink(false),
           m_LatestUnrenderedFrame(nullptr),
           m_FrameLock(SDL_CreateMutex()),
           m_FrameReady(SDL_CreateCond()),
@@ -629,9 +631,9 @@ public:
                     renderRect.y = m_LastDrawableHeight - overlayTexture.height;
                 }
                 else if (i == Overlay::OverlayStreamMenu) {
-                    // Center
+                    // Bottom center
                     renderRect.x = (m_LastDrawableWidth - (int)overlayTexture.width) / 2;
-                    renderRect.y = (m_LastDrawableHeight - (int)overlayTexture.height) / 2;
+                    renderRect.y = 0;
                 }
 
                 renderRect.w = overlayTexture.width;
@@ -698,9 +700,13 @@ public:
         startDisplayLink();
 
         if (hasDisplayLink()) {
-            // Move the buffers into a new AVFrame
+            // Reference the buffers in a new AVFrame
+            // NB: The caller keeps its reference, so it can render this frame again
             AVFrame* newFrame = av_frame_alloc();
-            av_frame_move_ref(newFrame, frame);
+            if (newFrame == nullptr || av_frame_ref(newFrame, frame) < 0) {
+                av_frame_free(&newFrame);
+                return;
+            }
 
             // Replace any existing unrendered frame with this new one
             // and signal the CAMetalDisplayLink callback
@@ -864,6 +870,11 @@ public:
             return;
         }
 
+        if (type == Overlay::OverlayStreamMenu) {
+            m_LastMenuUpdate = SDL_GetTicks();
+            updateDisplayLinkRate();
+        }
+
         SDL_AtomicLock(&m_OverlayLock);
         auto oldTexture = m_OverlayTextures[type];
         m_OverlayTextures[type] = nullptr;
@@ -930,6 +941,24 @@ public:
             m_MetalDisplayLink.preferredFrameRateRange = m_FrameRateRange;
             m_MetalDisplayLink.delegate = m_DisplayLinkDelegate;
             [m_MetalDisplayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+        }
+    }
+
+    // The display link follows the frame rate of the stream, which is too
+    // slow for the animations of the stream menu.
+    // NB: The menu and the display link both use the main thread.
+    void updateDisplayLinkRate()
+    {
+        if (@available(macOS 14, *)) {
+            const bool animating = m_LastMenuUpdate != 0 && SDL_GetTicks() - m_LastMenuUpdate < 250;
+            if (m_MetalDisplayLink == nullptr || animating == m_FastDisplayLink) {
+                return;
+            }
+            m_FastDisplayLink = animating;
+
+            const float displayRate = SDL_max(m_FrameRateRange.maximum, (float)StreamUtils::getDisplayRefreshRate(m_Window));
+            m_MetalDisplayLink.preferredFrameRateRange =
+                    animating ? CAFrameRateRangeMake(m_FrameRateRange.minimum, displayRate, displayRate) : m_FrameRateRange;
         }
     }
 
@@ -1013,6 +1042,11 @@ public:
         }
     }
 
+    bool isFrameRedrawSupported() override
+    {
+        return true;
+    }
+
     bool notifyWindowChanged(PWINDOW_STATE_CHANGE_INFO info) override
     {
         auto unhandledStateFlags = info->stateChangeFlags;
@@ -1030,6 +1064,8 @@ public:
     void renderLatestFrameOnDrawable(id<CAMetalDrawable> drawable, CFTimeInterval targetTimestamp)
     {
         AVFrame* frame = nullptr;
+
+        updateDisplayLinkRate();
 
         // Determine how long we can wait depending on how long our CAMetalDisplayLink
         // says we have until the next frame needs to be rendered. We will wait up to
@@ -1062,6 +1098,8 @@ private:
     CAMetalDisplayLink* m_MetalDisplayLink API_AVAILABLE(macos(14.0));
     DisplayLinkDelegate* m_DisplayLinkDelegate;
     CAFrameRateRange m_FrameRateRange;
+    Uint32 m_LastMenuUpdate;
+    bool m_FastDisplayLink;
     AVFrame* m_LatestUnrenderedFrame;
     SDL_mutex* m_FrameLock;
     SDL_cond* m_FrameReady;

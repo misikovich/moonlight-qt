@@ -6,19 +6,24 @@ import SdlGamepadKeyNavigation 1.0
 import Session 1.0
 import SystemProperties 1.0
 
+import "console"
+
 Item {
     id: streamSegue
 
     property Session session
     property string appName
+    property string art
     property string stageText : isResume ? qsTr("Resuming %1...").arg(appName) :
                                            qsTr("Starting %1...").arg(appName)
     property bool isResume : false
     property bool quitAfter : false
 
+    // The Quick Menu reconnects through this view as well
+    property bool leaving: false
+
     function stageStarting(stage)
     {
-        // Update the spinner text
         stageText = qsTr("Starting %1...").arg(stage)
     }
 
@@ -34,14 +39,16 @@ Item {
 
     function connectionStarted()
     {
-        // Hide the UI contents so the user doesn't
-        // see them briefly when we pop off the StackView
-        stageSpinner.visible = false
-        stageLabel.visible = false
-        hintText.visible = false
+        // Session::exec() waits for this and then hides the window
+        curtain.closed = true
+    }
 
-        // Hide the window now that streaming has begun
-        window.visible = false
+    function streamClosing()
+    {
+        // Show the window again below the stream, unless we are about to exit
+        if (!quitAfter) {
+            window.visible = true
+        }
     }
 
     function displayLaunchError(text)
@@ -55,26 +62,35 @@ Item {
     {
         // Reuse this segue view so we stay alive until sessionFinished() fires
         stageText = qsTranslate("QuitSegue", "Quitting %1...").arg(appName)
-        stageSpinner.visible = true
-        stageLabel.visible = true
+        leaving = true
+        hintText.visible = false
 
         // Show the Qt window again to show quit status
         window.visible = true
+        curtain.closed = false
     }
 
     function sessionFinished(portTestResult)
     {
+        // Don't show the connection progress again while we fade back
+        if (curtain.closed) {
+            stageView.visible = false
+            hintText.visible = false
+        }
+
         // Reconnect if new settings were applied from the stream menu
         var nextSession = session.takeRestartSession()
         if (nextSession && !streamSegueErrorDialog.text) {
             // Show the Qt window again while we reconnect
             window.visible = true
+            curtain.closed = false
 
             // The new session waits for this one to be cleaned up in initialize().
             // Pass a URL so the new segue is created in the StackView's context,
             // since ours is destroyed along with this segue.
             stackView.replace(streamSegue, "qrc:/gui/StreamSegue.qml", {
                                   "appName": appName,
+                                  "art": art,
                                   "session": nextSession,
                                   "isResume": true,
                                   "quitAfter": quitAfter
@@ -91,7 +107,8 @@ Item {
 
         // Pop the StreamSegue off the stack if this is a GUI-based app launch
         if (!quitAfter) {
-            stackView.pop()
+            // The curtain already does the transition after a stream
+            stackView.pop(curtain.closed ? StackView.Immediate : StackView.PopTransition)
         }
 
         if (quitAfter && !streamSegueErrorDialog.text) {
@@ -101,6 +118,7 @@ Item {
         else {
             // Show the Qt window again after streaming
             window.visible = true
+            curtain.closed = false
 
             // Display any launch errors. We do this after
             // the Qt UI is visible again to prevent losing
@@ -125,20 +143,28 @@ Item {
             session.stageStarting.disconnect(stageStarting)
             session.stageFailed.disconnect(stageFailed)
             session.connectionStarted.disconnect(connectionStarted)
+            session.streamClosing.disconnect(streamClosing)
             session.displayLaunchError.disconnect(displayLaunchError)
             session.quitStarting.disconnect(quitStarting)
             session.sessionFinished.disconnect(sessionFinished)
         }
     }
 
+    // Hide the toolbar while we fade in, so nothing is
+    // moving anymore when we start loading
+    StackView.onActivating: {
+        toolBar.visible = false
+        backdrop.show("", false)
+    }
+
     StackView.onActivated: {
-        // Hide the toolbar before we start loading
         toolBar.visible = false
 
         // Hook up our signals
         session.stageStarting.connect(stageStarting)
         session.stageFailed.connect(stageFailed)
         session.connectionStarted.connect(connectionStarted)
+        session.streamClosing.connect(streamClosing)
         session.displayLaunchError.connect(displayLaunchError)
         session.quitStarting.connect(quitStarting)
         session.sessionFinished.connect(sessionFinished)
@@ -175,9 +201,7 @@ Item {
             // with Session.exec() which requires no concurrent
             // gamepad usage.
             var hasGamepads = SdlGamepadKeyNavigation.getConnectedGamepads() > 0
-            hintText.text = qsTr("Tip:") + " " + qsTr("Press %1 to disconnect your session").arg(hasGamepads ?
-                                                  qsTr("Start+Select+L1+R1") : qsTr("Ctrl+Alt+Shift+Q")) + "\n" +
-                            qsTr("Press %1 to open the stream menu").arg(hasGamepads ?
+            hintText.text = qsTr("Tip:") + " " + qsTr("Press %1 to open the stream menu").arg(hasGamepads ?
                                                   qsTr("Select+L1+R1+Y") : qsTr("Ctrl+Alt+Shift+O"))
 
             // Stop GUI gamepad usage now
@@ -189,32 +213,20 @@ Item {
                 return;
             }
 
-            // This spinner is shown only after session.initialize() has completed
+            // The loading bar shows up only after session.initialize() has completed
             // to prevent active animations from running during decoder probing,
             // which causes re-entrant event loop livelocks with libdecor-gtk.
-            stageSpinner.visible = true
+            stageView.running = true
 
             // Don't wait unless we have toasts to display
             startSessionTimer.interval = 0
 
-            // Display the toasts together in a vertical centered arrangement
-            var yOffset = 0
-            for (var i = 0; i < session.launchWarnings.length; i++) {
-                var text = session.launchWarnings[i]
-                console.warn(text)
-
-                // Show the tooltip for 3 seconds
-                var toast = Qt.createQmlObject('import QtQuick.Controls 2.2; ToolTip {}', parent, '')
-                toast.timeout = 3000
-                toast.text = text
-                toast.y += yOffset
-                toast.visible = true
-
-                // Offset the next toast below the previous one
-                yOffset = toast.y + toast.padding + toast.height
-
-                // Allow an extra 500 ms for the tooltip's fade-out animation to finish
-                startSessionTimer.interval = toast.timeout + 500;
+            if (session.launchWarnings.length > 0) {
+                for (var i = 0; i < session.launchWarnings.length; i++) {
+                    console.warn(session.launchWarnings[i])
+                }
+                toasts.show(session.launchWarnings)
+                startSessionTimer.interval = toasts.timeout + 500
             }
 
             // Start the timer to wait for toasts (or start the session immediately)
@@ -224,36 +236,26 @@ Item {
         sourceComponent: Item {}
     }
 
-    Row {
-        anchors.centerIn: parent
-        spacing: 5
-
-        BusyIndicator {
-            id: stageSpinner
-            running: visible
-            visible: false
-        }
-
-        Label {
-            id: stageLabel
-            height: stageSpinner.height
-            text: stageText
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-
-            wrapMode: Text.Wrap
-        }
+    StageView {
+        id: stageView
+        anchors.fill: parent
+        title: appName
+        text: stageText
+        glow: art
+        busy: !leaving
+        running: false
     }
 
-    Label {
+    Toast {
+        id: toasts
+    }
+
+    Txt {
         id: hintText
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 50
+        anchors.bottomMargin: 34 * Theme.u
         anchors.horizontalCenter: parent.horizontalCenter
-        font.pointSize: 18
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-
-        wrapMode: Text.Wrap
+        size: 14
+        color: Theme.textDim
     }
 }

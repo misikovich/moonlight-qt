@@ -284,6 +284,12 @@ public:
         return true;
     }
 
+    // Whether renderFrame() can be called again with the last frame, to
+    // show changes of an overlay before the next frame arrives
+    virtual bool isFrameRedrawSupported() {
+        return false;
+    }
+
     virtual bool isDirectRenderingSupported() {
         // The renderer can render directly to the display
         return true;

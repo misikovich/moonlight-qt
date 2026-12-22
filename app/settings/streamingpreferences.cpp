@@ -18,6 +18,7 @@
 #define SER_BITRATE "bitrate"
 #define SER_UNLOCK_BITRATE "unlockbitrate"
 #define SER_AUTOADJUSTBITRATE "autoadjustbitrate"
+#define SER_BITRATEQUALITY "bitratequality"
 #define SER_FULLSCREEN "fullscreen"
 #define SER_VSYNC "vsync"
 #define SER_GAMEOPTS "gameopts"
@@ -154,6 +155,8 @@ void StreamingPreferences::reload()
     bitrateKbps = settings.value(SER_BITRATE, getDefaultBitrate(width, height, fps, enableYUV444)).toInt();
     unlockBitrate = settings.value(SER_UNLOCK_BITRATE, false).toBool();
     autoAdjustBitrate = settings.value(SER_AUTOADJUSTBITRATE, true).toBool();
+    bitrateQuality = static_cast<BitrateQuality>(settings.value(SER_BITRATEQUALITY,
+                                                                static_cast<int>(BitrateQuality::BQ_HIGH)).toInt());
     enableVsync = settings.value(SER_VSYNC, true).toBool();
     gameOptimizations = settings.value(SER_GAMEOPTS, true).toBool();
     playAudioOnHost = settings.value(SER_HOSTAUDIO, false).toBool();
@@ -223,6 +226,7 @@ void StreamingPreferences::reload()
 bool StreamingPreferences::retranslate()
 {
     static QTranslator* translator = nullptr;
+    static QTranslator* consoleTranslator = nullptr;
 
 #if QT_VERSION < QT_VERSION_CHECK(5, 10, 0)
     if (m_QmlEngine != nullptr) {
@@ -252,6 +256,13 @@ bool StreamingPreferences::retranslate()
     else {
         qInfo() << "No translation available for" << languageSuffix;
         delete newTranslator;
+    }
+
+    // The texts of this fork are in their own files, so they don't conflict with upstream's
+    delete consoleTranslator;
+    consoleTranslator = new QTranslator();
+    if (consoleTranslator->load(QString(":/languages/console_") + languageSuffix)) {
+        QCoreApplication::installTranslator(consoleTranslator);
     }
 
     if (m_QmlEngine != nullptr) {
@@ -354,6 +365,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_BITRATE, bitrateKbps);
     settings.setValue(SER_UNLOCK_BITRATE, unlockBitrate);
     settings.setValue(SER_AUTOADJUSTBITRATE, autoAdjustBitrate);
+    settings.setValue(SER_BITRATEQUALITY, static_cast<int>(bitrateQuality));
     settings.setValue(SER_VSYNC, enableVsync);
     settings.setValue(SER_GAMEOPTS, gameOptimizations);
     settings.setValue(SER_HOSTAUDIO, playAudioOnHost);
@@ -443,4 +455,29 @@ int StreamingPreferences::getDefaultBitrate(int width, int height, int fps, bool
     }
 
     return qRound(resolutionFactor * frameRateFactor) * 1000;
+}
+
+int StreamingPreferences::getBitrateForQuality(int width, int height, int fps, bool yuv444, int quality, bool unlocked)
+{
+    int bitrateKbps = getDefaultBitrate(width, height, fps, yuv444);
+    if (quality == BQ_LOW) {
+        bitrateKbps /= 2;
+    }
+    else if (quality == BQ_MAX) {
+        bitrateKbps *= 2;
+    }
+    return qBound(500, bitrateKbps, unlocked ? 500000 : 150000);
+}
+
+int StreamingPreferences::getAutoBitrate() const
+{
+    return getBitrateForQuality(width, height, fps, enableYUV444, bitrateQuality, unlockBitrate);
+}
+
+void StreamingPreferences::updateAutoBitrate()
+{
+    if (autoAdjustBitrate && bitrateKbps != getAutoBitrate()) {
+        bitrateKbps = getAutoBitrate();
+        emit bitrateChanged();
+    }
 }

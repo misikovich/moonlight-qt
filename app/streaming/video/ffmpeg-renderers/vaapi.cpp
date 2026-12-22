@@ -866,10 +866,10 @@ VAAPIRenderer::renderFrame(AVFrame* frame)
             unsigned int subpictureFlags = 0;
 
             if (type == Overlay::OverlayStreamMenu) {
-                // The stream menu must be drawn unscaled and centered in the window,
+                // The stream menu must be drawn unscaled at the bottom of the window,
                 // since that's where mouse input is hit-tested.
                 overlayRect.x = (windowWidth - overlayRect.w) / 2;
-                overlayRect.y = (windowHeight - overlayRect.h) / 2;
+                overlayRect.y = windowHeight - overlayRect.h;
 
                 if (m_OverlayFormatFlags & VA_SUBPICTURE_DESTINATION_IS_SCREEN_COORD) {
                     subpictureFlags |= VA_SUBPICTURE_DESTINATION_IS_SCREEN_COORD;

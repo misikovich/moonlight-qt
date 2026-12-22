@@ -675,9 +675,9 @@ void DXVA2Renderer::notifyOverlayUpdated(Overlay::OverlayType type)
         renderRect.y = 0;
     }
     else if (type == Overlay::OverlayStreamMenu) {
-        // Center
+        // Bottom center
         renderRect.x = (m_DisplayWidth - newSurface->w) / 2;
-        renderRect.y = (m_DisplayHeight - newSurface->h) / 2;
+        renderRect.y = m_DisplayHeight - newSurface->h;
     }
 
     renderRect.w = newSurface->w;

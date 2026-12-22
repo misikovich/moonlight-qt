@@ -13,6 +13,16 @@ public:
     Q_INVOKABLE static int
     getDefaultBitrate(int width, int height, int fps, bool yuv444);
 
+    // Bitrate for a quality preset. High is the default bitrate.
+    static int
+    getBitrateForQuality(int width, int height, int fps, bool yuv444, int quality, bool unlocked);
+
+    // Bitrate of our own preset for our resolution and frame rate
+    Q_INVOKABLE int getAutoBitrate() const;
+
+    // Sets the bitrate from our preset, unless the user chose a custom one
+    Q_INVOKABLE void updateAutoBitrate();
+
     Q_INVOKABLE void save();
 
     void reload();
@@ -117,6 +127,14 @@ public:
     };
     Q_ENUM(Language);
 
+    enum BitrateQuality
+    {
+        BQ_LOW,
+        BQ_HIGH,
+        BQ_MAX,
+    };
+    Q_ENUM(BitrateQuality);
+
     enum CaptureSysKeysMode
     {
         CSK_OFF,
@@ -131,6 +149,7 @@ public:
     Q_PROPERTY(int bitrateKbps MEMBER bitrateKbps NOTIFY bitrateChanged)
     Q_PROPERTY(bool unlockBitrate MEMBER unlockBitrate NOTIFY unlockBitrateChanged)
     Q_PROPERTY(bool autoAdjustBitrate MEMBER autoAdjustBitrate NOTIFY autoAdjustBitrateChanged)
+    Q_PROPERTY(BitrateQuality bitrateQuality MEMBER bitrateQuality NOTIFY bitrateQualityChanged)
     Q_PROPERTY(bool enableVsync MEMBER enableVsync NOTIFY enableVsyncChanged)
     Q_PROPERTY(bool gameOptimizations MEMBER gameOptimizations NOTIFY gameOptimizationsChanged)
     Q_PROPERTY(bool playAudioOnHost MEMBER playAudioOnHost NOTIFY playAudioOnHostChanged)
@@ -174,6 +193,7 @@ public:
     int bitrateKbps;
     bool unlockBitrate;
     bool autoAdjustBitrate;
+    BitrateQuality bitrateQuality;
     bool enableVsync;
     bool gameOptimizations;
     bool playAudioOnHost;
@@ -213,6 +233,7 @@ signals:
     void bitrateChanged();
     void unlockBitrateChanged();
     void autoAdjustBitrateChanged();
+    void bitrateQualityChanged();
     void enableVsyncChanged();
     void gameOptimizationsChanged();
     void playAudioOnHostChanged();

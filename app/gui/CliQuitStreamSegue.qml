@@ -4,13 +4,15 @@ import QtQuick.Controls 2.2
 import ComputerManager 1.0
 import Session 1.0
 
+import "console"
+
 Item {
     function onSearchingComputer() {
-        stageLabel.text = qsTr("Establishing connection to PC...")
+        stageView.text = qsTr("Establishing connection to PC...")
     }
 
     function onQuittingApp() {
-        stageLabel.text = qsTr("Quitting app...")
+        stageView.text = qsTr("Quitting app...")
     }
 
     function onFailure(message) {
@@ -28,23 +30,11 @@ Item {
         }
     }
 
-    Row {
-        anchors.centerIn: parent
-        spacing: 5
-
-        BusyIndicator {
-            id: stageSpinner
-            running: visible
-        }
-
-        Label {
-            id: stageLabel
-            height: stageSpinner.height
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-
-            wrapMode: Text.Wrap
-        }
+    StageView {
+        id: stageView
+        anchors.fill: parent
+        title: "Moonlight"
+        busy: false
     }
 
     ErrorMessageDialog {

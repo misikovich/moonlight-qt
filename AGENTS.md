@@ -32,17 +32,30 @@ QT_QUICK_BACKEND=software timeout 10s xvfb-run -a ./app/moonlight   # exit 124 =
 ## Code map
 
 - `app/gui/`: QML screens (`PcView`, `AppView`, `SettingsView`, `StreamSegue`) and their C++ models
+- `app/gui/console/`: our QML components. `Theme.qml` holds the colors, sizes, and timings; `Theme.u` is the scale unit, so multiply every size by it.
 - `app/backend/`: host discovery, pairing, HTTP
 - `app/settings/`: preferences and controller mappings
 - `app/streaming/`: session, input, audio, and video renderers
 - `app/cli/`: command line; `app/main.cpp`: startup
 - `moonlight-common-c/` (protocol) and `qmdnsengine/` (mDNS): submodules
 
+## Interface
+
+- The QML must work on Qt 5.12 and Qt 6: no inline components, no `Shapes`, no shader effects.
+- `consoleimageprovider.*` makes the rounded covers and the glows, and picks the colors of the cover art.
+- `backdropgradient.*` draws the background gradient. It animates the two colors, not pictures, so it never restarts when the selection moves fast.
+- `frameanimationdriver.*` keeps animations in step with the display on the basic render loop.
+- `NavigableToolButton`, `NavigableItemDelegate`, `CenteredGridView`, and `AutoResizingComboBox` are unused. They stay so upstream changes to them still merge.
+- New texts are English until they are translated. Translations of our own texts go in `app/languages/console_<language>.ts`, not in upstream's `qml_*.ts`. Run `lrelease` on the file and commit the `.qm` too.
+
 ## Quick Menu
 
 - `app/streaming/streammenu.*`: menu state, input handling, layout, and drawing. It paints one image that is shown as `OverlayStreamMenu`.
+- `app/streaming/streamfade.*`: fades the stream in and out through black. It uses the same overlay as the menu.
 - `app/streaming/session.cpp`: opens the menu and carries out its actions, including reconnecting and switching display mode.
 - `app/streaming/input/`: shortcuts. Opening the menu releases everything held down on the host, and input then goes to the menu.
 - `app/gui/StreamSegue.qml`: starts the new session after a reconnect.
-- `app/streaming/video/ffmpeg-renderers/`: each renderer draws the menu centered. A renderer that can't must report it as unsupported, as `mmal.h` does. Check this whenever upstream adds or changes a renderer.
+- `app/streaming/video/ffmpeg-renderers/`: each renderer draws the menu centered at the bottom of the window. A renderer that can't must report it as unsupported, as `mmal.h` does. Check this whenever upstream adds or changes a renderer.
+- The menu animates faster than the video: `Pacer::redraw()` shows the last frame again when the overlay changes. Only renderers that return true from `isFrameRedrawSupported()` do this (Vulkan and Metal so far).
+- On macOS, the windows of the UI and of a windowed stream fade into each other. See `setCrossfade()` in `session.cpp`.
 - Apply affects only the current stream. Save also stores the values as defaults.

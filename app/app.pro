@@ -193,10 +193,14 @@ SOURCES += \
     streaming/input/reltouch.cpp \
     streaming/session.cpp \
     streaming/streammenu.cpp \
+    streaming/streamfade.cpp \
     streaming/audio/audio.cpp \
     streaming/audio/renderers/sdlaud.cpp \
     gui/computermodel.cpp \
     gui/appmodel.cpp \
+    gui/backdropgradient.cpp \
+    gui/consoleimageprovider.cpp \
+    gui/frameanimationdriver.cpp \
     streaming/bandwidth.cpp \
     streaming/streamutils.cpp \
     backend/autoupdatechecker.cpp \
@@ -231,10 +235,14 @@ HEADERS += \
     streaming/input/input.h \
     streaming/session.h \
     streaming/streammenu.h \
+    streaming/streamfade.h \
     streaming/audio/renderers/renderer.h \
     streaming/audio/renderers/sdl.h \
     gui/computermodel.h \
     gui/appmodel.h \
+    gui/backdropgradient.h \
+    gui/consoleimageprovider.h \
+    gui/frameanimationdriver.h \
     streaming/video/decoder.h \
     streaming/bandwidth.h \
     streaming/streamutils.h \
@@ -485,7 +493,8 @@ TRANSLATIONS += \
     languages/qml_et.ts \
     languages/qml_bg.ts \
     languages/qml_eo.ts \
-    languages/qml_ta.ts
+    languages/qml_ta.ts \
+    languages/console_nb_NO.ts
 
 # Additional import path used to resolve QML modules in Qt Creator's code model
 QML_IMPORT_PATH =

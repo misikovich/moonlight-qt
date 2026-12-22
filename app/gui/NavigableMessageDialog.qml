@@ -1,6 +1,8 @@
 import QtQuick 2.0
-import QtQuick.Controls 2.2
+import QtQuick.Controls 2.5
 import QtQuick.Layouts 1.2
+
+import "console"
 
 NavigableDialog {
     id: dialog
@@ -21,7 +23,7 @@ NavigableDialog {
     }
 
     RowLayout {
-        spacing: 10
+        spacing: 16 * Theme.u
 
         BusyIndicator {
             id: dialogSpinner
@@ -36,8 +38,8 @@ NavigableDialog {
                         "qrc:/res/baseline-error_outline-24px.svg"
             sourceSize {
                 // The icon should be square so use the height as the width too
-                width: 50
-                height: 50
+                width: 44 * Theme.u
+                height: 44 * Theme.u
             }
             visible: !showSpinner
         }
@@ -52,17 +54,46 @@ NavigableDialog {
 
             // Cap the width so the dialog doesn't grow horizontally forever. This
             // will cause word wrap to kick in.
-            Layout.maximumWidth: 400
-            Layout.maximumHeight: 400
+            Layout.maximumWidth: 480 * Theme.u
+            Layout.maximumHeight: 440 * Theme.u
         }
     }
 
     footer: DialogButtonBox {
         id: dialogButtonBox
         standardButtons: dialog.standardButtons
+        alignment: Qt.AlignRight
+        spacing: 10 * Theme.u
+        leftPadding: 26 * Theme.u
+        rightPadding: 26 * Theme.u
+        topPadding: 4 * Theme.u
+        bottomPadding: 24 * Theme.u
+        implicitHeight: 72 * Theme.u
+        background: null
 
         delegate: Button {
+            id: dialogButton
             flat: true
+            topInset: 0
+            bottomInset: 0
+            implicitHeight: 44 * Theme.u
+            leftPadding: 22 * Theme.u
+            rightPadding: 22 * Theme.u
+
+            background: Rectangle {
+                radius: 14 * Theme.u
+                color: dialogButton.activeFocus ? "#ffffff" : dialogButton.hovered ? Theme.fillStrongHover : Theme.fillStrong
+                Behavior on color { ColorAnimation { duration: 140 } }
+            }
+            contentItem: Text {
+                text: dialogButton.text
+                font.family: dialogButton.font.family
+                font.pixelSize: Math.round(15 * Theme.u)
+                font.weight: Font.DemiBold
+                color: dialogButton.activeFocus ? Theme.textDark : Theme.text
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
 
             Keys.onReturnPressed: clicked()
             Keys.onEnterPressed: clicked()
