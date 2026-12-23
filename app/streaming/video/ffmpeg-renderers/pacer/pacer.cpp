@@ -340,7 +340,10 @@ bool Pacer::initialize(SDL_Window* window, int maxVideoFps, bool enablePacing)
 {
     m_MaxVideoFps = maxVideoFps;
     m_DisplayFps = StreamUtils::getDisplayRefreshRate(window);
+#ifdef Q_OS_DARWIN
+    // Other platforms disable V-sync in this case, so they can render every frame
     m_LatestFrameOnly = StreamUtils::isStreamFasterThanDisplay(m_MaxVideoFps, m_DisplayFps);
+#endif
     m_RendererAttributes = m_VsyncRenderer->getRendererAttributes();
 
     if (m_LatestFrameOnly) {
