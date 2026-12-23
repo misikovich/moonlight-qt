@@ -762,6 +762,7 @@ void FFmpegVideoDecoder::addVideoStats(VIDEO_STATS& src, VIDEO_STATS& dst)
     dst.totalFrames += src.totalFrames;
     dst.networkDroppedFrames += src.networkDroppedFrames;
     dst.pacerDroppedFrames += src.pacerDroppedFrames;
+    dst.refreshRateDroppedFrames += src.refreshRateDroppedFrames;
     dst.totalReassemblyTimeUs += src.totalReassemblyTimeUs;
     dst.totalDecodeTimeUs += src.totalDecodeTimeUs;
     dst.totalPacerTimeUs += src.totalPacerTimeUs;
@@ -935,6 +936,19 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
                        (float)stats.minHostProcessingLatency / 10,
                        (float)stats.maxHostProcessingLatency / 10,
                        (float)stats.totalHostProcessingLatency / 10 / stats.framesWithHostProcessingLatency);
+        if (ret < 0 || ret >= length - offset) {
+            SDL_assert(false);
+            return;
+        }
+
+        offset += ret;
+    }
+
+    if (stats.refreshRateDroppedFrames != 0 && stats.decodedFrames != 0) {
+        ret = snprintf(&output[offset],
+                       length - offset,
+                       "Frames skipped to match display refresh rate: %.2f%%\n",
+                       (float)stats.refreshRateDroppedFrames / stats.decodedFrames * 100);
         if (ret < 0 || ret >= length - offset) {
             SDL_assert(false);
             return;

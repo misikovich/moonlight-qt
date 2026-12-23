@@ -212,6 +212,11 @@ int StreamUtils::getDisplayRefreshRate(SDL_Window* window)
     return mode.refresh_rate;
 }
 
+bool StreamUtils::isStreamFasterThanDisplay(int streamFps, int displayHz)
+{
+    return streamFps > displayHz + 5;
+}
+
 bool StreamUtils::hasFastAes()
 {
 #ifndef __has_builtin

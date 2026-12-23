@@ -43,6 +43,7 @@ Pacer::Pacer(IFFmpegRenderer* renderer, PVIDEO_STATS videoStats) :
     m_VsyncRenderer(renderer),
     m_MaxVideoFps(0),
     m_DisplayFps(0),
+    m_LatestFrameOnly(false),
     m_VideoStats(videoStats)
 {
 
@@ -105,10 +106,7 @@ void Pacer::renderOnMainThread()
     m_RedrawPending = false;
 
     if (!m_RenderQueue.isEmpty()) {
-        AVFrame* frame = m_RenderQueue.dequeue();
-        m_FrameQueueLock.unlock();
-
-        renderFrame(frame);
+        renderFrame(dequeueFrameForRenderingAndUnlock());
     }
     else {
         m_FrameQueueLock.unlock();
@@ -187,31 +185,29 @@ int Pacer::renderThread(void* context)
         // Wait for the renderer to be ready for the next frame
         me->m_VsyncRenderer->waitToRender();
 
-        AVFrame* frame;
-        {
-            // Acquire the frame queue lock to protect the queue and
-            // the not empty condition
-            QMutexLocker locker(&me->m_FrameQueueLock);
+        // Acquire the frame queue lock to protect the queue and
+        // the not empty condition
+        me->m_FrameQueueLock.lock();
 
-            // Wait for a frame to be ready to render, or for a reason to render the last one again
-            while (!me->m_Stopping && me->m_RenderQueue.isEmpty() &&
-                   !(me->m_RedrawPending && me->m_DeferredFreeFrame != nullptr)) {
-                me->m_RenderQueueNotEmpty.wait(&me->m_FrameQueueLock);
-            }
-
-            if (me->m_Stopping) {
-                // Exit this thread
-                break;
-            }
-
-            frame = me->m_RenderQueue.isEmpty() ? nullptr : me->m_RenderQueue.dequeue();
-            me->m_RedrawPending = false;
+        // Wait for a frame to be ready to render, or for a reason to render the last one again
+        while (!me->m_Stopping && me->m_RenderQueue.isEmpty() &&
+               !(me->m_RedrawPending && me->m_DeferredFreeFrame != nullptr)) {
+            me->m_RenderQueueNotEmpty.wait(&me->m_FrameQueueLock);
         }
 
-        if (frame != nullptr) {
-            me->renderFrame(frame);
+        if (me->m_Stopping) {
+            // Exit this thread
+            me->m_FrameQueueLock.unlock();
+            break;
+        }
+
+        me->m_RedrawPending = false;
+
+        if (!me->m_RenderQueue.isEmpty()) {
+            me->renderFrame(me->dequeueFrameForRenderingAndUnlock());
         }
         else {
+            me->m_FrameQueueLock.unlock();
             me->redrawLastFrame();
         }
     }
@@ -224,6 +220,31 @@ int Pacer::renderThread(void* context)
     me->m_VsyncRenderer->cleanupRenderContext();
 
     return 0;
+}
+
+// Called with m_FrameQueueLock held and a non-empty render queue
+AVFrame* Pacer::dequeueFrameForRenderingAndUnlock()
+{
+    AVFrame* frame = m_RenderQueue.dequeue();
+
+    // If the stream is faster than the display, skip straight to the newest frame.
+    // Displaying them in order would only show older frames for no benefit, since
+    // we would have to drop the newer ones later anyway.
+    QQueue<AVFrame*> staleFrames;
+    while (m_LatestFrameOnly && !m_RenderQueue.isEmpty()) {
+        staleFrames.enqueue(frame);
+        frame = m_RenderQueue.dequeue();
+    }
+
+    m_FrameQueueLock.unlock();
+
+    m_VideoStats->refreshRateDroppedFrames += staleFrames.count();
+    while (!staleFrames.isEmpty()) {
+        AVFrame* staleFrame = staleFrames.dequeue();
+        av_frame_free(&staleFrame);
+    }
+
+    return frame;
 }
 
 void Pacer::enqueueFrameForRenderingAndUnlock(AVFrame *frame)
@@ -262,7 +283,10 @@ void Pacer::handleVsync(int timeUntilNextVsyncMillis)
     // If we may get more frames per second than we can display, use
     // frame history to drop frames only if consistently above the
     // one queued frame mark.
-    if (m_MaxVideoFps >= m_DisplayFps) {
+    //
+    // If we will always get more frames than we can display, there's no reason
+    // to be lenient because the queue can never drain by itself.
+    if (m_MaxVideoFps >= m_DisplayFps && !m_LatestFrameOnly) {
         for (int queueHistoryEntry : std::as_const(m_PacingQueueHistory)) {
             if (queueHistoryEntry <= 1) {
                 // Be lenient as long as the queue length
@@ -286,7 +310,7 @@ void Pacer::handleVsync(int timeUntilNextVsyncMillis)
 
         // Drop the lock while we call av_frame_free()
         m_FrameQueueLock.unlock();
-        m_VideoStats->pacerDroppedFrames++;
+        countDroppedFrame();
         av_frame_free(&frame);
         m_FrameQueueLock.lock();
     }
@@ -316,7 +340,14 @@ bool Pacer::initialize(SDL_Window* window, int maxVideoFps, bool enablePacing)
 {
     m_MaxVideoFps = maxVideoFps;
     m_DisplayFps = StreamUtils::getDisplayRefreshRate(window);
+    m_LatestFrameOnly = StreamUtils::isStreamFasterThanDisplay(m_MaxVideoFps, m_DisplayFps);
     m_RendererAttributes = m_VsyncRenderer->getRendererAttributes();
+
+    if (m_LatestFrameOnly) {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Skipping to the latest frame because the %d FPS stream exceeds the %d Hz display",
+                    m_MaxVideoFps, m_DisplayFps);
+    }
 
     if (enablePacing) {
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -443,6 +474,12 @@ void Pacer::renderFrame(AVFrame* frame)
     std::swap(frame, m_DeferredFreeFrame);
     av_frame_free(&frame);
 
+    if (m_LatestFrameOnly) {
+        // Stale frames are dropped when we dequeue the next frame to render. Dropping
+        // here would discard frames that may still be the latest at that point.
+        return;
+    }
+
     // Drop frames if we have too many queued up for a while
     QMutexLocker frameQueueLocker(&m_FrameQueueLock);
 
@@ -492,9 +529,21 @@ void Pacer::dropFrameForEnqueue(QQueue<AVFrame*>& queue)
 
         // Drop the lock while we call av_frame_free()
         m_FrameQueueLock.unlock();
-        m_VideoStats->pacerDroppedFrames++;
+        countDroppedFrame();
         av_frame_free(&frame);
         m_FrameQueueLock.lock();
+    }
+}
+
+void Pacer::countDroppedFrame()
+{
+    // Drops are expected if the stream is faster than the display,
+    // so don't misreport them as being caused by network jitter.
+    if (m_LatestFrameOnly) {
+        m_VideoStats->refreshRateDroppedFrames++;
+    }
+    else {
+        m_VideoStats->pacerDroppedFrames++;
     }
 }
 

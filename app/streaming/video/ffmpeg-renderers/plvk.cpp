@@ -463,7 +463,12 @@ bool PlVkRenderer::isExtensionSupportedByPhysicalDevice(VkPhysicalDevice device,
 bool PlVkRenderer::initialize(PDECODER_PARAMETERS params)
 {
     m_Window = params->window;
-    m_MaxVideoFps = params->frameRate;
+    m_MaxRenderFps = params->frameRate;
+    if (params->enableVsync) {
+        // V-sync limits us to the display refresh rate, so waiting for a full refresh
+        // interval is not a sign of delayed presentation with higher FPS streams.
+        m_MaxRenderFps = qMin(m_MaxRenderFps, StreamUtils::getDisplayRefreshRate(m_Window));
+    }
 
     unsigned int instanceExtensionCount = 0;
     if (!SDL_Vulkan_GetInstanceExtensions(params->window, &instanceExtensionCount, nullptr)) {
@@ -920,7 +925,7 @@ void PlVkRenderer::endRenderTiming()
 #ifdef PLVK_USE_DYNAMIC_SWAPCHAIN_DEPTH
     // Trigger a switch to triple-buffered mode if our frame presentation time
     // exceeds 110% of the frame interval for half a second of frames.
-    if (SDL_GetTicks() - m_RenderStartTime > (1100U / m_MaxVideoFps)) {
+    if (SDL_GetTicks() - m_RenderStartTime > (1100U / m_MaxRenderFps)) {
         m_DelayedPresents++;
     }
     else if (m_DelayedPresents > 0) {
@@ -1149,7 +1154,7 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
 #endif
 
 #ifdef PLVK_USE_DYNAMIC_SWAPCHAIN_DEPTH
-    if (m_DelayedPresents == m_MaxVideoFps / 2 && m_SwapchainDepth < 2) {
+    if (m_DelayedPresents == m_MaxRenderFps / 2 && m_SwapchainDepth < 2) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                     "Switching to triple-buffered swapchain after delayed presentations");
         if (!createSwapchain(2)) {

@@ -62,6 +62,10 @@ private:
 
     void dropFrameForEnqueue(QQueue<AVFrame*>& queue);
 
+    AVFrame* dequeueFrameForRenderingAndUnlock();
+
+    void countDroppedFrame();
+
     QQueue<AVFrame*> m_RenderQueue;
     QQueue<AVFrame*> m_PacingQueue;
     QQueue<int> m_PacingQueueHistory;
@@ -81,6 +85,7 @@ private:
     IFFmpegRenderer* m_VsyncRenderer;
     int m_MaxVideoFps;
     int m_DisplayFps;
+    bool m_LatestFrameOnly;
     PVIDEO_STATS m_VideoStats;
     int m_RendererAttributes;
 };

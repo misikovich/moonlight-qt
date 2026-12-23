@@ -2914,16 +2914,23 @@ void Session::exec()
             SDL_FlushEvent(SDL_RENDER_DEVICE_RESET);
 
             {
+                bool enableVsync = m_Preferences->enableVsync;
+#ifndef Q_OS_DARWIN
                 // If the stream exceeds the display refresh rate (plus some slack),
                 // forcefully disable V-sync to allow the stream to render faster
                 // than the display.
+                //
+                // On macOS, V-sync remains enabled because unsynchronized presentation
+                // tears in direct-to-display mode. Our macOS renderers wait for the
+                // display before selecting a frame, so Pacer can drop the excess frames
+                // and always display the latest one instead.
                 int displayHz = StreamUtils::getDisplayRefreshRate(m_Window);
-                bool enableVsync = m_Preferences->enableVsync;
-                if (displayHz + 5 < m_StreamConfig.fps) {
+                if (StreamUtils::isStreamFasterThanDisplay(m_StreamConfig.fps, displayHz)) {
                     SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                                 "Disabling V-sync because refresh rate limit exceeded");
                     enableVsync = false;
                 }
+#endif
 
                 // Choose a new decoder (hopefully the same one, but possibly
                 // not if a GPU was removed or something).
