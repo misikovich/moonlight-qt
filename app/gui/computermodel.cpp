@@ -88,8 +88,12 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
     case KnownRole:
         // The pair state isn't known until the PC responds for the first time,
         // but we only have a certificate for PCs that we paired with before.
+        // No certificate is stored for PCs with a CA-trusted identity. For those,
+        // we go by the saved app list, which is only fetched from paired PCs.
         return computer->pairState == NvComputer::PS_PAIRED ||
-               (computer->pairState == NvComputer::PS_UNKNOWN && !computer->serverCert.isNull());
+               (computer->pairState == NvComputer::PS_UNKNOWN &&
+                (!computer->serverCert.isNull() ||
+                 (computer->isCaTrustedIdentity() && !computer->appList.isEmpty())));
     default:
         return QVariant();
     }
