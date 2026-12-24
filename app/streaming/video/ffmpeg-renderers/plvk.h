@@ -99,7 +99,7 @@ private:
     SDL_Window* m_Window = nullptr;
 
     // Stream state
-    int m_MaxVideoFps;
+    int m_MaxRenderFps;
 
     // The libplacebo rendering state
     pl_log m_Log = nullptr;

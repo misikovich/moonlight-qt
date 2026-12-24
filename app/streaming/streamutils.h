@@ -26,6 +26,10 @@ public:
     static
     int getDisplayRefreshRate(SDL_Window* window);
 
+    // Returns true if the stream frame rate exceeds what the display can show (plus some slack)
+    static
+    bool isStreamFasterThanDisplay(int streamFps, int displayHz);
+
     static
     bool hasFastAes();
 
