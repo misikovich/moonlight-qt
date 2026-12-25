@@ -201,6 +201,7 @@ SOURCES += \
     gui/backdropgradient.cpp \
     gui/consoleimageprovider.cpp \
     gui/frameanimationdriver.cpp \
+    gui/motionstore.cpp \
     streaming/bandwidth.cpp \
     streaming/streamutils.cpp \
     backend/autoupdatechecker.cpp \
@@ -243,6 +244,7 @@ HEADERS += \
     gui/backdropgradient.h \
     gui/consoleimageprovider.h \
     gui/frameanimationdriver.h \
+    gui/motionstore.h \
     streaming/video/decoder.h \
     streaming/bandwidth.h \
     streaming/streamutils.h \

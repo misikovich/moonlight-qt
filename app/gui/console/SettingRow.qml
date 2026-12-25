@@ -30,8 +30,8 @@ Item {
         color: row.activeFocus || row.hovered ? Theme.fillHover : Theme.fill
         border.color: Qt.rgba(1, 1, 1, row.activeFocus ? 1 : 0)
         border.width: 2.5 * Theme.u
-        Behavior on color { ColorAnimation { duration: Theme.fast } }
-        Behavior on border.color { ColorAnimation { duration: Theme.fast } }
+        Behavior on color { ColorAnimation { duration: Motion.ms.hover; easing.bezierCurve: Motion.curve.hover } }
+        Behavior on border.color { ColorAnimation { duration: Motion.ms.hover; easing.bezierCurve: Motion.curve.hover } }
     }
 
     MouseArea {

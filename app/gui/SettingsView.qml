@@ -224,22 +224,25 @@ FocusScope {
     SequentialAnimation {
         id: pageSwap
         property int direction: 1
+        readonly property string axis: Motion.style.settings === "horizontal" ? "x" : "y"
+        readonly property int distance: Motion.style.settings === "fade" ? 0 : direction
 
         ParallelAnimation {
-            NumberAnimation { target: page; property: "opacity"; to: 0; duration: 100 }
-            NumberAnimation { target: slide; property: "y"; to: -24 * Theme.u * pageSwap.direction; duration: 100; easing.type: Easing.InQuad }
+            NumberAnimation { target: page; property: "opacity"; to: 0; duration: Motion.ms.categoryFadeOut; easing.bezierCurve: Motion.curve.categoryFadeOut }
+            NumberAnimation { target: slide; property: pageSwap.axis; to: -24 * Theme.u * pageSwap.distance; duration: Motion.ms.categoryOut; easing.bezierCurve: Motion.curve.categoryOut }
         }
         ScriptAction {
             script: {
                 settingsPage.helpRow = null
                 scroller.contentY = 0
                 settingsPage.shownCategory = settingsPage.category
-                slide.y = 34 * Theme.u * pageSwap.direction
+                slide.x = slide.y = 0
+                slide[pageSwap.axis] = 34 * Theme.u * pageSwap.distance
             }
         }
         ParallelAnimation {
-            NumberAnimation { target: page; property: "opacity"; to: 1; duration: 220 }
-            NumberAnimation { target: slide; property: "y"; to: 0; duration: 320; easing.type: Easing.OutQuart }
+            NumberAnimation { target: page; property: "opacity"; to: 1; duration: Motion.ms.categoryFadeIn; easing.bezierCurve: Motion.curve.categoryFadeIn }
+            NumberAnimation { target: slide; property: pageSwap.axis; to: 0; duration: Motion.ms.categoryIn; easing.bezierCurve: Motion.curve.categoryIn }
         }
     }
 
@@ -287,7 +290,7 @@ FocusScope {
                 height: 50 * Theme.u
                 radius: 16 * Theme.u
                 color: "#ffffff"
-                Behavior on y { NumberAnimation { duration: 320; easing.type: Easing.OutQuart } }
+                Behavior on y { NumberAnimation { duration: Motion.ms.categoryMark; easing.bezierCurve: Motion.curve.categoryMark } }
             }
 
             Repeater {
@@ -326,7 +329,7 @@ FocusScope {
                         size: 17
                         font.weight: Font.DemiBold
                         color: index === settingsPage.category ? Theme.textDark : navMouse.containsMouse ? Theme.text : Theme.textSoft
-                        Behavior on color { ColorAnimation { duration: 200 } }
+                        Behavior on color { ColorAnimation { duration: Motion.ms.categoryColor; easing.bezierCurve: Motion.curve.categoryColor } }
                     }
 
                     MouseArea {
@@ -395,9 +398,8 @@ FocusScope {
                 id: scrollAnimation
                 target: scroller
                 property: "contentY"
-                duration: 380
-                easing.type: Easing.Bezier
-                easing.bezierCurve: Theme.easeOut
+                duration: Motion.ms.settingsScroll
+                easing.bezierCurve: Motion.curve.settingsScroll
             }
 
             Loader {
@@ -415,7 +417,7 @@ FocusScope {
             width: parent.width
             height: 28 * Theme.u
             opacity: scroller.contentHeight - scroller.height - scroller.contentY > 2 ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 180 } }
+            Behavior on opacity { NumberAnimation { duration: Motion.ms.helpIn; easing.bezierCurve: Motion.curve.helpIn } }
             gradient: Gradient {
                 GradientStop { position: 0; color: Qt.rgba(5 / 255, 9 / 255, 27 / 255, 0) }
                 GradientStop { position: 1; color: Qt.rgba(5 / 255, 9 / 255, 27 / 255, 1) }
@@ -438,9 +440,9 @@ FocusScope {
 
             SequentialAnimation {
                 id: helpSwap
-                NumberAnimation { target: helpArea; property: "opacity"; to: 0; duration: 80 }
+                NumberAnimation { target: helpArea; property: "opacity"; to: 0; duration: Motion.ms.helpOut; easing.bezierCurve: Motion.curve.helpOut }
                 ScriptAction { script: helpArea.text = helpArea.wanted }
-                NumberAnimation { target: helpArea; property: "opacity"; to: 1; duration: 180 }
+                NumberAnimation { target: helpArea; property: "opacity"; to: 1; duration: Motion.ms.helpIn; easing.bezierCurve: Motion.curve.helpIn }
             }
         }
     }

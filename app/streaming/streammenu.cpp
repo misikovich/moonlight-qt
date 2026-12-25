@@ -2,6 +2,7 @@
 #include "streamfade.h"
 #include "streamutils.h"
 #include "gui/consoleimageprovider.h"
+#include "gui/motionstore.h"
 #include "video/overlaymanager.h"
 
 #include <QFontMetricsF>
@@ -397,10 +398,13 @@ void StreamMenu::tick()
 
     if (m_Slide != m_SlideTarget) {
         // Fast start and a soft landing, without any overshoot
-        const double duration = m_SlideTarget > m_SlideFrom ? SLIDE_IN_MS : SLIDE_OUT_MS;
+        const bool opening = m_SlideTarget > m_SlideFrom;
+        const QString motion = opening ? "menuIn" : "menuOut";
+        const double duration = MotionStore::get()->ms(motion, opening ? SLIDE_IN_MS : SLIDE_OUT_MS);
         const double progress = qMin(1.0, (now - m_SlideStart) / duration);
         m_Slide = progress >= 1 ? m_SlideTarget :
-                      m_SlideFrom + (m_SlideTarget - m_SlideFrom) * (1 - qPow(1 - progress, 3));
+                      m_SlideFrom + (m_SlideTarget - m_SlideFrom) *
+                      MotionStore::get()->ease(motion, progress, 1 - qPow(1 - progress, 3));
         presentNeeded = true;
     }
 

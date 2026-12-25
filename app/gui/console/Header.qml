@@ -20,7 +20,7 @@ Item {
     QtObject {
         id: swap
         property real progress: header.pcName ? 1 : 0
-        Behavior on progress { NumberAnimation { duration: 420 } }
+        Behavior on progress { NumberAnimation { duration: Motion.ms.topBarSwap; easing.bezierCurve: Motion.curve.topBarSwap } }
     }
 
     // Moonlight title, for when no PC was chosen yet
@@ -63,7 +63,7 @@ Item {
             opacity: chipMouse.containsMouse || header.panelOpen ? 1 : 0.92
             scale: chipMouse.pressed ? 0.96 : 1
             transformOrigin: Item.Left
-            Behavior on scale { NumberAnimation { duration: Theme.medium; easing.type: Easing.OutQuart } }
+            Behavior on scale { NumberAnimation { duration: Motion.ms.press; easing.bezierCurve: Motion.curve.press } }
 
             Rectangle {
                 width: 34 * Theme.u
@@ -91,7 +91,7 @@ Item {
                 size: 14 * Theme.u
                 anchors.verticalCenter: parent.verticalCenter
                 rotation: header.panelOpen ? 180 : 0
-                Behavior on rotation { NumberAnimation { duration: 420; easing.type: Easing.OutQuart } }
+                Behavior on rotation { NumberAnimation { duration: Motion.ms.panelArrow; easing.bezierCurve: Motion.curve.panelArrow } }
             }
         }
 

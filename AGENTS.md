@@ -32,7 +32,7 @@ QT_QUICK_BACKEND=software timeout 10s xvfb-run -a ./app/moonlight   # exit 124 =
 ## Code map
 
 - `app/gui/`: QML screens (`PcView`, `AppView`, `SettingsView`, `StreamSegue`) and their C++ models
-- `app/gui/console/`: our QML components. `Theme.qml` holds the colors, sizes, and timings; `Theme.u` is the scale unit, so multiply every size by it.
+- `app/gui/console/`: our QML components. `Theme.qml` holds the colors and sizes; `Theme.u` is the scale unit, so multiply every size by it.
 - `app/backend/`: host discovery, pairing, HTTP
 - `app/settings/`: preferences and controller mappings
 - `app/streaming/`: session, input, audio, and video renderers
@@ -46,6 +46,8 @@ QT_QUICK_BACKEND=software timeout 10s xvfb-run -a ./app/moonlight   # exit 124 =
 - `backdropgradient.*` draws the background gradient. It animates the two colors, not pictures, so it never restarts when the selection moves fast.
 - `frameanimationdriver.*` keeps animations in step with the display on the basic render loop.
 - `NavigableToolButton`, `NavigableItemDelegate`, `CenteredGridView`, and `AutoResizingComboBox` are unused. They stay so upstream changes to them still merge.
+- `Motion.qml` holds the duration and curve of every animation, and the style of the larger ones. Don't write durations or easings anywhere else. `Ctrl+Shift+D` opens a panel (`MotionPanel.qml`) that changes them live. `motionstore.*` saves the changes and passes them to the C++ animations.
+- Curves are Bezier splines from `easings.js`. Keep them at 10 segments or fewer: Qt overflows a buffer above that.
 - New texts are English until they are translated. Translations of our own texts go in `app/languages/console_<language>.ts`, not in upstream's `qml_*.ts`. Run `lrelease` on the file and commit the `.qm` too.
 
 ## Quick Menu

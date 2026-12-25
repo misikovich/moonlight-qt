@@ -66,13 +66,13 @@ Rectangle {
 
         Behavior on x {
             enabled: segmented.visible && segmented.opacity > 0.5
-            NumberAnimation { duration: 320; easing.type: Easing.OutQuart }
+            NumberAnimation { duration: Motion.ms.segment; easing.bezierCurve: Motion.curve.segment }
         }
         Behavior on width {
             enabled: segmented.visible && segmented.opacity > 0.5
-            NumberAnimation { duration: 320; easing.type: Easing.OutQuart }
+            NumberAnimation { duration: Motion.ms.segment; easing.bezierCurve: Motion.curve.segment }
         }
-        Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+        Behavior on opacity { NumberAnimation { duration: Motion.ms.hover; easing.bezierCurve: Motion.curve.hover } }
     }
 
     Repeater {
@@ -96,7 +96,7 @@ Rectangle {
                 size: 15
                 font.weight: Font.DemiBold
                 color: index === segmented.currentIndex || cellMouse.containsMouse ? Theme.text : Theme.textDim
-                Behavior on color { ColorAnimation { duration: 200 } }
+                Behavior on color { ColorAnimation { duration: Motion.ms.segmentColor; easing.bezierCurve: Motion.curve.segmentColor } }
             }
 
             MouseArea {

@@ -1,5 +1,6 @@
 #include "session.h"
 #include "settings/streamingpreferences.h"
+#include "gui/motionstore.h"
 #include "streaming/streamutils.h"
 #include "backend/richpresencemanager.h"
 
@@ -57,8 +58,10 @@
 #include <QQuickOpenGLUtils>
 #endif
 
-// Time for StreamSegue to fade to black, and for the window to show up again afterwards
-#define UI_FADE_MS 240
+// Time for StreamSegue to fade to black, how long to wait on top of that,
+// and the time for the window to show up again afterwards
+#define UI_FADE_MS 200
+#define UI_FADE_MARGIN_MS 40
 #define UI_RESTORE_MS 80
 
 // Time for the window of the UI to turn into the window of the stream, and back
@@ -2294,7 +2297,7 @@ void Session::dispatchDeferredCleanup()
 void Session::prepareUiForStream()
 {
     QEventLoop loop;
-    QTimer::singleShot(UI_FADE_MS, &loop, &QEventLoop::quit);
+    QTimer::singleShot(MotionStore::get()->ms("curtainIn", UI_FADE_MS) + UI_FADE_MARGIN_MS, &loop, &QEventLoop::quit);
     loop.exec(QEventLoop::ExcludeUserInputEvents);
 
     m_HideQtWindow = m_QtWindow != nullptr;
@@ -2368,9 +2371,9 @@ void Session::restoreUiAfterStream()
             QTimer timer;
             timer.setTimerType(Qt::PreciseTimer);
             connect(&timer, &QTimer::timeout, &loop, [this, &clock, &loop]() {
-                const double progress = 1 - (double)clock.elapsed() / WINDOW_CROSSFADE_MS;
-                setCrossfade(progress);
-                if (progress <= 0) {
+                const double time = (double)clock.elapsed() / MotionStore::get()->ms("windowFade", WINDOW_CROSSFADE_MS);
+                setCrossfade(1 - MotionStore::get()->ease("windowFade", time, time));
+                if (time >= 1) {
                     loop.quit();
                 }
             });
@@ -2402,9 +2405,10 @@ bool Session::tickAnimations()
         }
 
         const double progress = m_CrossfadeWindows ?
-                    (double)(SDL_GetTicks() - m_CrossfadeStartTime) / WINDOW_CROSSFADE_MS : 1;
+                    (double)(SDL_GetTicks() - m_CrossfadeStartTime) /
+                        MotionStore::get()->ms("windowFade", WINDOW_CROSSFADE_MS) : 1;
         if (progress < 1) {
-            setCrossfade(progress);
+            setCrossfade(MotionStore::get()->ease("windowFade", progress, progress));
         }
         else {
             hideQtWindow();

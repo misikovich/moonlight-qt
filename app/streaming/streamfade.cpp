@@ -1,4 +1,5 @@
 #include "streamfade.h"
+#include "gui/motionstore.h"
 #include "video/overlaymanager.h"
 
 #include <QtMath>
@@ -122,12 +123,12 @@ void StreamFade::tick(bool frameRendered)
     else if (m_State == State::FadingIn && now - m_LastTick >= FADE_STEP_MS) {
         m_LastTick = now;
 
-        const double progress = (double)(now - m_StartTime) / FADE_IN_MS;
+        const double progress = (double)(now - m_StartTime) / MotionStore::get()->ms("streamIn", FADE_IN_MS);
         if (progress >= 1) {
             cancel();
         }
         else {
-            m_Darkness = 1 - easeInOut(progress);
+            m_Darkness = 1 - MotionStore::get()->ease("streamIn", progress, easeInOut(progress));
             present(m_Darkness);
         }
     }
@@ -169,24 +170,26 @@ void StreamFade::fadeOut(SDL_Window* window, const QImage& menu, const std::func
     present(from, menu);
     m_OverlayManager.setOverlayState(Overlay::OverlayStreamMenu, true);
 
+    const Uint32 duration = MotionStore::get()->ms("streamOut", FADE_OUT_MS);
     const Uint32 start = SDL_GetTicks();
     Uint32 last = start;
     for (;;) {
         pump();
 
         const Uint32 now = SDL_GetTicks();
-        if (now - start >= FADE_OUT_MS) {
+        if (now - start >= duration) {
             break;
         }
         if (now - last >= FADE_STEP_MS) {
             last = now;
-            present(from + (1 - from) * easeInOut((double)(now - start) / FADE_OUT_MS), menu);
+            const double progress = (double)(now - start) / duration;
+            present(from + (1 - from) * MotionStore::get()->ease("streamOut", progress, easeInOut(progress)), menu);
         }
     }
 
     // Give the renderer some time to show the last step
     present(1);
-    while (SDL_GetTicks() - start < FADE_OUT_MS + 50) {
+    while (SDL_GetTicks() - start < duration + 50) {
         pump();
     }
 }

@@ -32,17 +32,18 @@ Rectangle {
         source: "image://console/glow/1d3f9e"
         opacity: backdrop.horizon ? 0.75 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 700; easing.type: Easing.InOutQuad } }
+        Behavior on opacity { NumberAnimation { duration: Motion.ms.backdropGlow; easing.bezierCurve: Motion.curve.backdropGlow } }
     }
 
     Item {
         anchors.fill: parent
         opacity: 1 - backdrop.dim
-        Behavior on opacity { NumberAnimation { duration: 450; easing.type: Easing.InOutQuad } }
+        Behavior on opacity { NumberAnimation { duration: Motion.ms.backdropDim; easing.bezierCurve: Motion.curve.backdropDim } }
 
         BackdropGradient {
             id: gradient
             anchors.fill: parent
+            followTime: Motion.ms.backdropColors
         }
     }
 }

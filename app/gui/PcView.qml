@@ -142,7 +142,7 @@ FocusScope {
         width: total
         height: 256 * Theme.u
 
-        Behavior on x { NumberAnimation { duration: Theme.slow; easing.type: Easing.Bezier; easing.bezierCurve: Theme.easeOut } }
+        Behavior on x { NumberAnimation { duration: Motion.ms.shelfScroll; easing.bezierCurve: Motion.curve.shelfScroll } }
 
         Rectangle {
             x: pcView.selectedIndex * shelf.pitch - 10 * Theme.u
@@ -154,8 +154,8 @@ FocusScope {
             border.color: "#ffffff"
             border.width: 3 * Theme.u
             opacity: pcView.StackView.status === StackView.Active ? 1 : 0
-            Behavior on x { NumberAnimation { duration: 420; easing.type: Easing.OutQuart } }
-            Behavior on opacity { NumberAnimation { duration: 260 } }
+            Behavior on x { NumberAnimation { duration: Motion.ms.ring; easing.bezierCurve: Motion.curve.ring } }
+            Behavior on opacity { NumberAnimation { duration: Motion.ms.ringFade; easing.bezierCurve: Motion.curve.ringFade } }
         }
 
         Repeater {
@@ -177,7 +177,7 @@ FocusScope {
                 onHovered: pcView.select(index)
                 onClicked: pcView.activate()
                 onOptionsRequested: pcView.options()
-                Behavior on x { NumberAnimation { duration: Theme.slow; easing.type: Easing.Bezier; easing.bezierCurve: Theme.easeOut } }
+                Behavior on x { NumberAnimation { duration: Motion.ms.shelfScroll; easing.bezierCurve: Motion.curve.shelfScroll } }
             }
         }
 
@@ -190,7 +190,7 @@ FocusScope {
             selected: pcView.selectedIndex === pcView.count - 1
             onHovered: pcView.select(pcView.count - 1)
             onClicked: pcView.activate()
-            Behavior on x { NumberAnimation { duration: Theme.slow; easing.type: Easing.Bezier; easing.bezierCurve: Theme.easeOut } }
+            Behavior on x { NumberAnimation { duration: Motion.ms.shelfScroll; easing.bezierCurve: Motion.curve.shelfScroll } }
         }
     }
 

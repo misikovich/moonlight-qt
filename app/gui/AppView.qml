@@ -259,7 +259,7 @@ FocusScope {
         highlightFollowsCurrentItem: false
         currentIndex: 0
         opacity: appView.pc && !appView.online && !appView.pc.statusUnknown ? 0.35 : 1
-        Behavior on opacity { NumberAnimation { duration: 400 } }
+        Behavior on opacity { NumberAnimation { duration: Motion.ms.offlineDim; easing.bezierCurve: Motion.curve.offlineDim } }
 
         model: appView.appModel
 
@@ -305,9 +305,8 @@ FocusScope {
             id: scroll
             target: shelf
             property: "contentX"
-            duration: Theme.slow
-            easing.type: Easing.Bezier
-            easing.bezierCurve: Theme.easeOut
+            duration: Motion.ms.shelfScroll
+            easing.bezierCurve: Motion.curve.shelfScroll
         }
 
         delegate: Item {
@@ -333,7 +332,7 @@ FocusScope {
 
             // Dim the app if it's hidden
             opacity: hidden ? 0.4 : 1
-            Behavior on opacity { NumberAnimation { duration: 260 } }
+            Behavior on opacity { NumberAnimation { duration: Motion.ms.coverFade; easing.bezierCurve: Motion.curve.coverFade } }
 
             Item {
                 id: tileBody
@@ -341,20 +340,34 @@ FocusScope {
                 height: parent.height
                 opacity: 0
                 scale: tileMouse.pressed ? 0.95 : 1
-                transform: Translate { y: 44 * Theme.u * tileBody.drop }
+                transform: [
+                    Translate { x: 90 * Theme.u * Motion.entranceX * tileBody.drop; y: 44 * Theme.u * Motion.entranceY * tileBody.drop },
+                    Scale {
+                        origin.x: tileBody.width / 2
+                        origin.y: tileBody.width / 2
+                        xScale: 1 - Motion.entranceShrink * tileBody.drop
+                        yScale: xScale
+                    }
+                ]
 
                 // How far below its place it still is, from 1 to 0. The animation can't set
                 // the distance itself, because resizing the window would then reset it.
                 property real drop: 1
 
-                Behavior on scale { NumberAnimation { duration: Theme.medium; easing.type: Easing.OutQuart } }
+                Behavior on scale { NumberAnimation { duration: Motion.ms.press; easing.bezierCurve: Motion.curve.press } }
+
+                readonly property int replay: Motion.replayCount
+                onReplayChanged: entrance.restart()
 
                 SequentialAnimation {
+                    id: entrance
                     running: true
-                    PauseAnimation { duration: 40 + 45 * Math.min(index, 8) }
+                    PropertyAction { target: tileBody; property: "opacity"; value: 0 }
+                    PropertyAction { target: tileBody; property: "drop"; value: 1 }
+                    PauseAnimation { duration: Motion.ms.tileDelay + Motion.ms.tileStagger * Math.min(index, 8) }
                     ParallelAnimation {
-                        NumberAnimation { target: tileBody; property: "opacity"; to: 1; duration: 260 }
-                        NumberAnimation { target: tileBody; property: "drop"; to: 0; duration: 580; easing.type: Easing.OutQuart }
+                        NumberAnimation { target: tileBody; property: "opacity"; to: 1; duration: Motion.ms.tileFade; easing.bezierCurve: Motion.curve.tileFade }
+                        NumberAnimation { target: tileBody; property: "drop"; to: 0; duration: Motion.ms.tileMove; easing.bezierCurve: Motion.curve.tileMove }
                     }
                 }
 
@@ -383,7 +396,7 @@ FocusScope {
                     anchors.fill: parent
                     source: Theme.art("tile/" + Math.ceil(shelf.tile * Screen.devicePixelRatio), app.art)
                     opacity: app.placeholder ? 0 : 1
-                    Behavior on opacity { NumberAnimation { duration: 260 } }
+                    Behavior on opacity { NumberAnimation { duration: Motion.ms.coverFade; easing.bezierCurve: Motion.curve.coverFade } }
                 }
 
             }
@@ -402,7 +415,7 @@ FocusScope {
                 visible: opacity > 0
 
                 // The old name is almost gone before the new one shows up
-                Behavior on opacity { NumberAnimation { duration: app.selected ? 220 : 90; easing.type: app.selected ? Easing.InQuad : Easing.OutQuad } }
+                Behavior on opacity { NumberAnimation { duration: app.selected ? Motion.ms.nameIn : Motion.ms.nameOut; easing.bezierCurve: app.selected ? Motion.curve.nameIn : Motion.curve.nameOut } }
             }
 
             MouseArea {
@@ -442,13 +455,13 @@ FocusScope {
             border.color: "#ffffff"
             border.width: 3 * Theme.u
             opacity: shelf.count > 0 && ringDelay.shown ? 1 : 0
-            Behavior on x { enabled: ringDelay.shown; NumberAnimation { duration: 420; easing.type: Easing.OutQuart } }
-            Behavior on opacity { NumberAnimation { duration: 260 } }
+            Behavior on x { enabled: ringDelay.shown; NumberAnimation { duration: Motion.ms.ring; easing.bezierCurve: Motion.curve.ring } }
+            Behavior on opacity { NumberAnimation { duration: Motion.ms.ringFade; easing.bezierCurve: Motion.curve.ringFade } }
 
             Timer {
                 id: ringDelay
                 property bool shown: false
-                interval: 320
+                interval: Motion.ms.ringDelay
                 running: true
                 onTriggered: shown = true
             }
@@ -475,7 +488,7 @@ FocusScope {
         spacing: 16 * Theme.u
         opacity: appView.pc && !appView.online && !appView.pc.statusUnknown ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 300 } }
+        Behavior on opacity { NumberAnimation { duration: Motion.ms.offlineText; easing.bezierCurve: Motion.curve.offlineText } }
 
         Txt {
             anchors.horizontalCenter: parent.horizontalCenter

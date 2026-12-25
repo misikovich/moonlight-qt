@@ -12,7 +12,7 @@ Rectangle {
     height: 28 * Theme.u
     radius: height / 2
     color: checked ? Theme.toggle : Qt.rgba(1, 1, 1, 0.2)
-    Behavior on color { ColorAnimation { duration: 220 } }
+    Behavior on color { ColorAnimation { duration: Motion.ms.toggleColor; easing.bezierCurve: Motion.curve.toggleColor } }
 
     Rectangle {
         readonly property real gap: 3 * Theme.u
@@ -23,7 +23,7 @@ Rectangle {
         height: toggle.height - 2 * gap
         radius: height / 2
         color: "#ffffff"
-        Behavior on x { NumberAnimation { duration: 420; easing.type: Easing.OutQuart } }
-        Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutQuad } }
+        Behavior on x { NumberAnimation { duration: Motion.ms.toggle; easing.bezierCurve: Motion.curve.toggle } }
+        Behavior on width { NumberAnimation { duration: Motion.ms.toggleStretch; easing.bezierCurve: Motion.curve.toggleStretch } }
     }
 }
