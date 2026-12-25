@@ -40,7 +40,7 @@ Move left and right with the arrow keys or D-pad, select with Enter or A, and go
 - **Stream settings:** change the resolution, frame rate, or video codec, and show or hide the performance stats.
 - **Volume:** set the playback volume on this device. Press up or down to change it.
 - **Display mode:** switch between fullscreen, borderless, and windowed. Press up or down to change it.
-- **Force quit app:** close the game on the host. Press it twice to confirm.
+- **Force quit app:** send Alt + F4 to the host to close the game. Press it twice to confirm. The game may still ask you to save or confirm.
 
 ![Stream settings with resolution, frame rate, video codec, and stats](docs/images/stream-settings.webp)
 

@@ -368,8 +368,8 @@
         <translation>Visningsmodus</translation>
     </message>
     <message>
-        <source>Press again</source>
-        <translation>Trykk igjen</translation>
+        <source>Confirm Alt+F4</source>
+        <translation>Bekreft Alt+F4</translation>
     </message>
     <message>
         <source>Force quit app</source>

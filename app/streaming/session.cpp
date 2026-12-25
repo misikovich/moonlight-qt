@@ -2073,16 +2073,12 @@ bool Session::handleStreamMenuEvent(const SDL_Event& event)
 
     case StreamMenu::Action::ForceQuitApp:
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Quitting host app from stream menu");
+                    "Sending Alt+F4 to the host from stream menu");
 
-        // Like setShouldExit(true), except that Moonlight keeps running
-        // afterwards, so we must not change the global preferences.
-        if (m_Preferences == StreamingPreferences::get()) {
-            m_Preferences = m_Preferences->clone();
-            m_Preferences->setParent(this);
-        }
-        m_Preferences->quitAppAfter = true;
-        break;
+        // The stream keeps running. If this closes the app, the host ends it.
+        closeStreamMenu();
+        m_InputHandler->sendAltF4();
+        return consumed;
 
     case StreamMenu::Action::ApplySettings:
         applySettings(m_StreamMenu.getSelectedSettings());

@@ -15,6 +15,12 @@
 #define VK_F13 0x7C
 #define VK_NUMPAD0 0x60
 #endif
+#ifndef VK_F4
+#define VK_F4 0x73
+#endif
+#ifndef VK_LMENU
+#define VK_LMENU 0xA4
+#endif
 
 #define MAKE_KEYPRESS_STATE(code, modifiers, flags) \
     ((uint32_t)(uint16_t)(code) | \
@@ -555,4 +561,18 @@ void SdlInputHandler::raiseAllKeys()
     }
 
     m_KeysDown.clear();
+}
+
+void SdlInputHandler::sendAltF4()
+{
+    // Don't let keys that are still held down turn this into another shortcut
+    raiseAllKeys();
+
+    const short altKey = (short)(0x8000 | VK_LMENU);
+    const short f4Key = (short)(0x8000 | VK_F4);
+
+    LiSendKeyboardEvent2(altKey, KEY_ACTION_DOWN, MODIFIER_ALT, 0);
+    LiSendKeyboardEvent2(f4Key, KEY_ACTION_DOWN, MODIFIER_ALT, 0);
+    LiSendKeyboardEvent2(f4Key, KEY_ACTION_UP, MODIFIER_ALT, 0);
+    LiSendKeyboardEvent2(altKey, KEY_ACTION_UP, 0, 0);
 }

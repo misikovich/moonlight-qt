@@ -145,6 +145,9 @@ public:
 
     void raiseAllKeys();
 
+    // Presses and releases Alt+F4 on the host
+    void sendAltF4();
+
     void releaseAllEmulatedMouseButtons();
 
     void raiseAllInput();
