@@ -26,6 +26,13 @@
         <file>gui/console/HintBar.qml</file>
         <file>gui/console/Icon.qml</file>
         <file>gui/console/KeyCap.qml</file>
+        <file>gui/console/Motion.qml</file>
+        <file>gui/console/MotionCurve.qml</file>
+        <file>gui/console/MotionEditor.qml</file>
+        <file>gui/console/MotionLab.qml</file>
+        <file>gui/console/MotionPanel.qml</file>
+        <file>gui/console/PageEnter.qml</file>
+        <file>gui/console/PageExit.qml</file>
         <file>gui/console/PanelRow.qml</file>
         <file>gui/console/PanelTitle.qml</file>
         <file>gui/console/PcActions.qml</file>
@@ -41,6 +48,7 @@
         <file>gui/console/Toggle.qml</file>
         <file>gui/console/ToggleRow.qml</file>
         <file>gui/console/Txt.qml</file>
+        <file>gui/console/easings.js</file>
         <file>gui/console/nav.js</file>
         <file>gui/console/qmldir</file>
     </qresource>

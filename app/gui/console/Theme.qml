@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick 2.9
 
-// Colors, sizes and motion shared by the console-style UI
+// Colors and sizes shared by the console-style UI
 QtObject {
     // Size of the window, set by main.qml
     property real windowWidth: 1280
@@ -41,13 +41,6 @@ QtObject {
     readonly property color fillHover: Qt.rgba(1, 1, 1, 0.11)
     readonly property color fillStrong: Qt.rgba(1, 1, 1, 0.13)
     readonly property color fillStrongHover: Qt.rgba(1, 1, 1, 0.21)
-
-    // Fast start and a long, soft landing
-    readonly property var easeOut: [0.22, 1, 0.36, 1, 1, 1]
-
-    readonly property int fast: 160
-    readonly property int medium: 320
-    readonly property int slow: 520
 
     function icon(name) {
         return "qrc:/res/console/" + name + ".svg"

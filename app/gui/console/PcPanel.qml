@@ -45,21 +45,21 @@ Popup {
     closePolicy: Popup.CloseOnPressOutside
     transformOrigin: anchored ? Popup.TopLeft : Popup.Center
 
-    Behavior on width { enabled: panel.opened; NumberAnimation { duration: 440; easing.type: Easing.OutQuart } }
-    Behavior on height { enabled: panel.opened; NumberAnimation { duration: 440; easing.type: Easing.OutQuart } }
+    Behavior on width { enabled: panel.opened; NumberAnimation { duration: Motion.ms.panelSize; easing.bezierCurve: Motion.curve.panelSize } }
+    Behavior on height { enabled: panel.opened; NumberAnimation { duration: Motion.ms.panelSize; easing.bezierCurve: Motion.curve.panelSize } }
 
     enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 140 }
-        NumberAnimation { property: "scale"; from: 0.92; to: 1; duration: 380; easing.type: Easing.OutQuart }
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.ms.panelFadeIn; easing.bezierCurve: Motion.curve.panelFadeIn }
+        NumberAnimation { property: "scale"; from: Motion.popupScale(Motion.style.panel, 0.92); to: 1; duration: Motion.ms.panelIn; easing.bezierCurve: Motion.curve.panelIn }
     }
     exit: Transition {
-        NumberAnimation { property: "opacity"; to: 0; duration: 150 }
-        NumberAnimation { property: "scale"; to: 0.95; duration: 150; easing.type: Easing.InQuad }
+        NumberAnimation { property: "opacity"; to: 0; duration: Motion.ms.panelFadeOut; easing.bezierCurve: Motion.curve.panelFadeOut }
+        NumberAnimation { property: "scale"; to: Motion.popupScale(Motion.style.panel, 0.95); duration: Motion.ms.panelOut; easing.bezierCurve: Motion.curve.panelOut }
     }
 
     Overlay.modal: Rectangle {
         color: Qt.rgba(0, 0, 0, 0.6)
-        Behavior on opacity { NumberAnimation { duration: 260 } }
+        Behavior on opacity { NumberAnimation { duration: Motion.ms.panelShade; easing.bezierCurve: Motion.curve.panelShade } }
     }
 
     background: Rectangle {
@@ -274,8 +274,8 @@ Popup {
             opacity: shown ? 1 : 0
             visible: shown || opacity > 0
             enabled: shown
-            Behavior on opacity { NumberAnimation { duration: 180 } }
-            Behavior on x { NumberAnimation { duration: 440; easing.type: Easing.Bezier; easing.bezierCurve: Theme.easeOut } }
+            Behavior on opacity { NumberAnimation { duration: Motion.ms.panelListFade; easing.bezierCurve: Motion.curve.panelListFade } }
+            Behavior on x { NumberAnimation { duration: Motion.ms.panelPage; easing.bezierCurve: Motion.curve.panelPage } }
 
             Column {
                 id: listColumn
@@ -340,8 +340,8 @@ Popup {
             opacity: shown ? 1 : 0
             visible: shown || opacity > 0
             enabled: shown
-            Behavior on opacity { NumberAnimation { duration: 220 } }
-            Behavior on x { NumberAnimation { duration: 440; easing.type: Easing.Bezier; easing.bezierCurve: Theme.easeOut } }
+            Behavior on opacity { NumberAnimation { duration: Motion.ms.panelPageFade; easing.bezierCurve: Motion.curve.panelPageFade } }
+            Behavior on x { NumberAnimation { duration: Motion.ms.panelPage; easing.bezierCurve: Motion.curve.panelPage } }
 
             PanelTitle {
                 text: qsTr("Add a PC")
@@ -454,7 +454,7 @@ Popup {
                     color: Qt.rgba(1, 1, 1, 0.07)
                     border.width: 1.5 * Theme.u
                     border.color: panel.addressError ? Theme.danger : addressField.activeFocus ? "#ffffff" : Qt.rgba(1, 1, 1, 0.22)
-                    Behavior on border.color { ColorAnimation { duration: Theme.fast } }
+                    Behavior on border.color { ColorAnimation { duration: Motion.ms.hover; easing.bezierCurve: Motion.curve.hover } }
 
                     TextField {
                         id: addressField
@@ -504,10 +504,10 @@ Popup {
 
                 SequentialAnimation {
                     id: shake
-                    NumberAnimation { target: addressRow; property: "x"; to: -7 * Theme.u; duration: 60 }
-                    NumberAnimation { target: addressRow; property: "x"; to: 7 * Theme.u; duration: 80 }
-                    NumberAnimation { target: addressRow; property: "x"; to: -5 * Theme.u; duration: 80 }
-                    NumberAnimation { target: addressRow; property: "x"; to: 0; duration: 120; easing.type: Easing.OutQuad }
+                    NumberAnimation { target: addressRow; property: "x"; to: -7 * Theme.u; duration: Motion.ms.addressShake * 60 / 340 }
+                    NumberAnimation { target: addressRow; property: "x"; to: 7 * Theme.u; duration: Motion.ms.addressShake * 80 / 340 }
+                    NumberAnimation { target: addressRow; property: "x"; to: -5 * Theme.u; duration: Motion.ms.addressShake * 80 / 340 }
+                    NumberAnimation { target: addressRow; property: "x"; to: 0; duration: Motion.ms.addressShake * 120 / 340; easing.type: Easing.OutQuad }
                 }
             }
 
@@ -534,8 +534,8 @@ Popup {
             opacity: shown ? 1 : 0
             visible: shown || opacity > 0
             enabled: shown
-            Behavior on opacity { NumberAnimation { duration: 220 } }
-            Behavior on x { NumberAnimation { duration: 440; easing.type: Easing.Bezier; easing.bezierCurve: Theme.easeOut } }
+            Behavior on opacity { NumberAnimation { duration: Motion.ms.panelPageFade; easing.bezierCurve: Motion.curve.panelPageFade } }
+            Behavior on x { NumberAnimation { duration: Motion.ms.panelPage; easing.bezierCurve: Motion.curve.panelPage } }
 
             PanelTitle {
                 text: qsTr("Pair with %1").arg(panel.pairName)
@@ -568,7 +568,7 @@ Popup {
                         height: 92 * Theme.u
                         radius: 22 * Theme.u
                         color: panel.pairState === "done" ? "#1f8a55" : panel.pairState === "failed" ? "#4a2a2c" : Theme.sheetTile
-                        Behavior on color { ColorAnimation { duration: 260 } }
+                        Behavior on color { ColorAnimation { duration: Motion.ms.pinColor; easing.bezierCurve: Motion.curve.pinColor } }
 
                         Txt {
                             anchors.centerIn: parent
@@ -581,18 +581,18 @@ Popup {
                             running: pinPage.shown
                             PropertyAction { target: digit; property: "scale"; value: 0.6 }
                             PropertyAction { target: digit; property: "opacity"; value: 0 }
-                            PauseAnimation { duration: 60 * index }
+                            PauseAnimation { duration: Motion.ms.pinStagger * index }
                             ParallelAnimation {
-                                NumberAnimation { target: digit; property: "scale"; to: 1; duration: 460; easing.type: Easing.OutQuart }
-                                NumberAnimation { target: digit; property: "opacity"; to: 1; duration: 160 }
+                                NumberAnimation { target: digit; property: "scale"; to: 1; duration: Motion.ms.pinIn; easing.bezierCurve: Motion.curve.pinIn }
+                                NumberAnimation { target: digit; property: "opacity"; to: 1; duration: Motion.ms.pinFade; easing.bezierCurve: Motion.curve.pinFade }
                             }
                         }
 
                         SequentialAnimation {
                             running: panel.pairState === "done"
-                            PauseAnimation { duration: 60 * index }
-                            NumberAnimation { target: digit; property: "y"; to: -12 * Theme.u; duration: 150; easing.type: Easing.OutQuad }
-                            NumberAnimation { target: digit; property: "y"; to: 0; duration: 320; easing.type: Easing.InOutQuad }
+                            PauseAnimation { duration: Motion.ms.pinStagger * index }
+                            NumberAnimation { target: digit; property: "y"; to: -12 * Theme.u; duration: Motion.ms.pinJump; easing.bezierCurve: Motion.curve.pinJump }
+                            NumberAnimation { target: digit; property: "y"; to: 0; duration: Motion.ms.pinLand; easing.bezierCurve: Motion.curve.pinLand }
                         }
                     }
                 }
@@ -612,8 +612,8 @@ Popup {
                 SequentialAnimation on opacity {
                     running: panel.pairState === "waiting" && panel.visible
                     loops: Animation.Infinite
-                    NumberAnimation { to: 0.45; duration: 700; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 0.45; duration: Motion.ms.pinPulse; easing.bezierCurve: Motion.curve.pinPulse }
+                    NumberAnimation { to: 1; duration: Motion.ms.pinPulse; easing.bezierCurve: Motion.curve.pinPulse }
                     onRunningChanged: if (!running) pairStatus.opacity = 1
                 }
             }

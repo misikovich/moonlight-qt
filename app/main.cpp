@@ -66,6 +66,7 @@
 #include "gui/backdropgradient.h"
 #include "gui/consoleimageprovider.h"
 #include "gui/frameanimationdriver.h"
+#include "gui/motionstore.h"
 #include "backend/autoupdatechecker.h"
 #include "backend/computermanager.h"
 #include "backend/systemproperties.h"
@@ -990,6 +991,11 @@ int main(int argc, char *argv[])
     qmlRegisterType<ComputerModel>("ComputerModel", 1, 0, "ComputerModel");
     qmlRegisterType<AppModel>("AppModel", 1, 0, "AppModel");
     qmlRegisterType<BackdropGradient>("BackdropGradient", 1, 0, "BackdropGradient");
+    qmlRegisterSingletonType<MotionStore>("MotionStore", 1, 0, "MotionStore",
+                                          [](QQmlEngine*, QJSEngine*) -> QObject* {
+                                              QQmlEngine::setObjectOwnership(MotionStore::get(), QQmlEngine::CppOwnership);
+                                              return MotionStore::get();
+                                          });
     qmlRegisterUncreatableType<Session>("Session", 1, 0, "Session", "Session cannot be created from QML");
     qmlRegisterSingletonType<ComputerManager>("ComputerManager", 1, 0,
                                               "ComputerManager",

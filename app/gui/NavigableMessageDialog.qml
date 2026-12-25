@@ -83,7 +83,7 @@ NavigableDialog {
             background: Rectangle {
                 radius: 14 * Theme.u
                 color: dialogButton.activeFocus ? "#ffffff" : dialogButton.hovered ? Theme.fillStrongHover : Theme.fillStrong
-                Behavior on color { ColorAnimation { duration: 140 } }
+                Behavior on color { ColorAnimation { duration: Motion.ms.dialogButton; easing.bezierCurve: Motion.curve.dialogButton } }
             }
             contentItem: Text {
                 text: dialogButton.text

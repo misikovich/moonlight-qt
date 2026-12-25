@@ -163,26 +163,12 @@ ApplicationWindow {
         focus: true
 
         // Views fade into each other, on top of the shared background
-        pushEnter: fadeIn
-        pushExit: fadeOut
-        popEnter: fadeIn
-        popExit: fadeOut
-        replaceEnter: fadeIn
-        replaceExit: fadeOut
-
-        Transition {
-            id: fadeIn
-            SequentialAnimation {
-                PropertyAction { property: "opacity"; value: 0 }
-                PauseAnimation { duration: 110 }
-                NumberAnimation { property: "opacity"; to: 1; duration: 300; easing.type: Easing.InOutQuad }
-            }
-        }
-
-        Transition {
-            id: fadeOut
-            NumberAnimation { property: "opacity"; to: 0; duration: 200; easing.type: Easing.InOutQuad }
-        }
+        pushEnter: PageEnter {}
+        pushExit: PageExit {}
+        popEnter: PageEnter { direction: -1 }
+        popExit: PageExit { direction: -1 }
+        replaceEnter: PageEnter {}
+        replaceExit: PageExit {}
 
         Component.onCompleted: {
             // Perform our early initialization before constructing
@@ -377,7 +363,7 @@ ApplicationWindow {
         enabled: toolBar.visible && isGuiLaunch && !!view && !(view instanceof SettingsView)
         opacity: enabled ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.InOutQuad } }
+        Behavior on opacity { NumberAnimation { duration: Motion.ms.topBar; easing.bezierCurve: Motion.curve.topBar } }
 
         onPcClicked: pcPanel.openList()
         onSettingsClicked: window.openSettings()
@@ -444,6 +430,9 @@ ApplicationWindow {
         currentUuid: stackView.currentItem instanceof AppView ? stackView.currentItem.computerUuid : ""
     }
 
+    // Panel for tuning the animations, on Ctrl+Shift+M
+    MotionLab {}
+
     // Covers everything while the window switches between the UI and a stream
     Rectangle {
         id: curtain
@@ -455,7 +444,7 @@ ApplicationWindow {
         color: "black"
         opacity: closed ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: curtain.closed ? 200 : 380; easing.type: Easing.InOutQuad } }
+        Behavior on opacity { NumberAnimation { duration: curtain.closed ? Motion.ms.curtainIn : Motion.ms.curtainOut; easing.bezierCurve: curtain.closed ? Motion.curve.curtainIn : Motion.curve.curtainOut } }
     }
 
     // The logo fades in and out while the app starts
@@ -484,11 +473,11 @@ ApplicationWindow {
 
         SequentialAnimation {
             id: bootAnimation
-            NumberAnimation { target: bootLogo; property: "opacity"; to: 1; duration: 450; easing.type: Easing.InOutQuad }
-            PauseAnimation { duration: 350 }
-            NumberAnimation { target: bootLogo; property: "opacity"; to: 0; duration: 350; easing.type: Easing.InOutQuad }
+            NumberAnimation { target: bootLogo; property: "opacity"; to: 1; duration: Motion.ms.logoIn; easing.bezierCurve: Motion.curve.logoIn }
+            PauseAnimation { duration: Motion.ms.logoHold }
+            NumberAnimation { target: bootLogo; property: "opacity"; to: 0; duration: Motion.ms.logoOut; easing.bezierCurve: Motion.curve.logoOut }
             ScriptAction { script: stackView.push(initialView) }
-            NumberAnimation { target: bootScreen; property: "opacity"; to: 0; duration: 400; easing.type: Easing.InOutQuad }
+            NumberAnimation { target: bootScreen; property: "opacity"; to: 0; duration: Motion.ms.bootOut; easing.bezierCurve: Motion.curve.bootOut }
             PropertyAction { target: bootScreen; property: "visible"; value: false }
         }
     }

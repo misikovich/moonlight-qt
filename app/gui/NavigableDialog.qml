@@ -17,17 +17,17 @@ Dialog {
 
     Overlay.modal: Rectangle {
         color: Qt.rgba(0, 0, 0, 0.66)
-        Behavior on opacity { NumberAnimation { duration: 220 } }
+        Behavior on opacity { NumberAnimation { duration: Motion.ms.dialogShade; easing.bezierCurve: Motion.curve.dialogShade } }
     }
 
     enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 140 }
-        NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: 360; easing.type: Easing.OutQuart }
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.ms.dialogFadeIn; easing.bezierCurve: Motion.curve.dialogFadeIn }
+        NumberAnimation { property: "scale"; from: Motion.popupScale(Motion.style.dialogs, 0.94); to: 1; duration: Motion.ms.dialogIn; easing.bezierCurve: Motion.curve.dialogIn }
     }
 
     exit: Transition {
-        NumberAnimation { property: "opacity"; to: 0; duration: 140 }
-        NumberAnimation { property: "scale"; to: 0.96; duration: 140 }
+        NumberAnimation { property: "opacity"; to: 0; duration: Motion.ms.dialogFadeOut; easing.bezierCurve: Motion.curve.dialogFadeOut }
+        NumberAnimation { property: "scale"; to: Motion.popupScale(Motion.style.dialogs, 0.96); duration: Motion.ms.dialogOut; easing.bezierCurve: Motion.curve.dialogOut }
     }
 
     onClosed: {

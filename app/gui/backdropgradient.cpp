@@ -14,9 +14,9 @@
 #define GRADIENT_WIDTH 320
 #define GRADIENT_HEIGHT 180
 
-// How quickly the colors follow, per second. Half of a change takes about
-// 1.7 / SPRING_SPEED seconds, and nearly all of it 6 / SPRING_SPEED.
-#define SPRING_SPEED 6.0
+// The speed of the spring that the colors follow with, times the time it takes for
+// nearly all of a change. Half of it takes about 1.7 / 6 of that time.
+#define SPRING_TRAVEL 6.0
 
 // Calls advance() for every frame until it is stopped
 class BackdropAnimation : public QAbstractAnimation
@@ -80,6 +80,7 @@ static QHash<QString, QPair<QColor, QColor>> s_Colors;
 
 BackdropGradient::BackdropGradient(QQuickItem* parent)
     : QQuickItem(parent),
+      m_FollowTime(1420),
       m_Channels(),
       m_Animation(new BackdropAnimation(this)),
       m_ColorsChanged(true)
@@ -144,16 +145,17 @@ void BackdropGradient::advance(int elapsed)
 {
     // Continue where it was after a hitch instead of jumping ahead
     const double seconds = qMin(elapsed, 50) / 1000.0;
-    const double decay = qExp(-SPRING_SPEED * seconds);
+    const double springSpeed = SPRING_TRAVEL * 1000 / qMax(1, m_FollowTime);
+    const double decay = qExp(-springSpeed * seconds);
 
     bool moving = false;
     for (int i = 0; i < ChannelCount; i++) {
         // Critically damped spring: gets there without overshooting
         Channel& channel = m_Channels[i];
         const double distance = channel.value - channel.target;
-        const double step = (channel.speed + SPRING_SPEED * distance) * seconds;
+        const double step = (channel.speed + springSpeed * distance) * seconds;
         const double value = channel.target + (distance + step) * decay;
-        channel.speed = (channel.speed - SPRING_SPEED * step) * decay;
+        channel.speed = (channel.speed - springSpeed * step) * decay;
 
         if (qAbs(value - channel.target) < 0.2 && qAbs(channel.speed) < 2) {
             channel.speed = 0;

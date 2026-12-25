@@ -33,7 +33,7 @@ SettingRow {
     height: baseHeight + (!open ? 0 : grid ? gridView.height + 14 * Theme.u : segments.height + 14 * Theme.u)
     clip: true
     labelRoom: width * 0.36
-    Behavior on height { NumberAnimation { duration: 380; easing.type: Easing.OutQuart } }
+    Behavior on height { NumberAnimation { duration: Motion.ms.expand; easing.bezierCurve: Motion.curve.expand } }
 
     onValueIndexChanged: cursor = valueIndex
     onOpenChanged: cursor = valueIndex
@@ -109,7 +109,7 @@ SettingRow {
             name: "chevron_right"
             size: 16 * Theme.u
             rotation: row.open ? 90 : 0
-            Behavior on rotation { NumberAnimation { duration: 380; easing.type: Easing.OutQuart } }
+            Behavior on rotation { NumberAnimation { duration: Motion.ms.expand; easing.bezierCurve: Motion.curve.expand } }
         }
     }
 
@@ -125,7 +125,7 @@ SettingRow {
         y: row.baseHeight
         width: row.width - 28 * Theme.u
         opacity: row.open ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { NumberAnimation { duration: Motion.ms.expandFade; easing.bezierCurve: Motion.curve.expandFade } }
 
         onPicked: function(index) { row.choose(index) }
     }
@@ -138,7 +138,7 @@ SettingRow {
         spacing: 6 * Theme.u
         opacity: row.open ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { NumberAnimation { duration: Motion.ms.expandFade; easing.bezierCurve: Motion.curve.expandFade } }
 
         Repeater {
             model: row.grid ? row.options : []

@@ -35,7 +35,7 @@ Item {
         anchors.fill: parent
         radius: 18 * Theme.u
         color: row.activeFocus ? Qt.rgba(1, 1, 1, 0.13) : mouse.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0)
-        Behavior on color { ColorAnimation { duration: Theme.fast } }
+        Behavior on color { ColorAnimation { duration: Motion.ms.hover; easing.bezierCurve: Motion.curve.hover } }
     }
 
     Rectangle {
@@ -49,7 +49,7 @@ Item {
         border.color: Theme.sheetOutline
         border.width: row.outlined ? 2 * Theme.u : 0
         scale: mouse.pressed ? 0.88 : row.activeFocus ? 1.06 : 1
-        Behavior on scale { NumberAnimation { duration: Theme.medium; easing.type: Easing.OutQuart } }
+        Behavior on scale { NumberAnimation { duration: Motion.ms.press; easing.bezierCurve: Motion.curve.press } }
 
         Icon {
             anchors.centerIn: parent

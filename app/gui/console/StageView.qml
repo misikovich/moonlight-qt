@@ -18,7 +18,7 @@ Item {
         height: parent.height * 1.2
         source: stage.glow ? Theme.art("glow", stage.glow) : "image://console/glow/26387e"
         opacity: status === Image.Ready ? 0.75 : 0
-        Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.InOutQuad } }
+        Behavior on opacity { NumberAnimation { duration: Motion.ms.loadingGlow; easing.bezierCurve: Motion.curve.loadingGlow } }
     }
 
     Column {
@@ -50,7 +50,7 @@ Item {
             radius: height / 2
             color: Qt.rgba(1, 1, 1, 0.16)
             opacity: stage.running ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.InOutQuad } }
+            Behavior on opacity { NumberAnimation { duration: Motion.ms.loadingFade; easing.bezierCurve: Motion.curve.loadingFade } }
 
             Rectangle {
                 id: highlight
@@ -65,8 +65,8 @@ Item {
                 SequentialAnimation on position {
                     running: stage.busy && stage.running && stage.visible
                     loops: Animation.Infinite
-                    NumberAnimation { to: 1; duration: 900; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 0; duration: 900; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1; duration: Motion.ms.loadingBar; easing.bezierCurve: Motion.curve.loadingBar }
+                    NumberAnimation { to: 0; duration: Motion.ms.loadingBar; easing.bezierCurve: Motion.curve.loadingBar }
                 }
             }
         }
@@ -95,8 +95,8 @@ Item {
 
     SequentialAnimation {
         id: swapText
-        NumberAnimation { target: stageText; property: "opacity"; to: 0; duration: 90 }
+        NumberAnimation { target: stageText; property: "opacity"; to: 0; duration: Motion.ms.loadingTextOut; easing.bezierCurve: Motion.curve.loadingTextOut }
         ScriptAction { script: stageText.text = stage.text }
-        NumberAnimation { target: stageText; property: "opacity"; to: 1; duration: 180 }
+        NumberAnimation { target: stageText; property: "opacity"; to: 1; duration: Motion.ms.loadingTextIn; easing.bezierCurve: Motion.curve.loadingTextIn }
     }
 }

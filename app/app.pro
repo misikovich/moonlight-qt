@@ -22,6 +22,12 @@ include(../globaldefs.pri)
     }
 }
 
+# Panels that change the animations while the app is running, for dev builds only.
+# Use "CONFIG+=motion-tools" to get them in a release build.
+CONFIG(debug, debug|release)|motion-tools {
+    DEFINES += MOTION_TOOLS
+}
+
 TEMPLATE = app
 
 # The following define makes your compiler emit warnings if you use
@@ -194,6 +200,7 @@ SOURCES += \
     streaming/session.cpp \
     streaming/streammenu.cpp \
     streaming/streamfade.cpp \
+    streaming/streamtuner.cpp \
     streaming/audio/audio.cpp \
     streaming/audio/renderers/sdlaud.cpp \
     gui/computermodel.cpp \
@@ -201,6 +208,7 @@ SOURCES += \
     gui/backdropgradient.cpp \
     gui/consoleimageprovider.cpp \
     gui/frameanimationdriver.cpp \
+    gui/motionstore.cpp \
     streaming/bandwidth.cpp \
     streaming/streamutils.cpp \
     backend/autoupdatechecker.cpp \
@@ -236,6 +244,7 @@ HEADERS += \
     streaming/session.h \
     streaming/streammenu.h \
     streaming/streamfade.h \
+    streaming/streamtuner.h \
     streaming/audio/renderers/renderer.h \
     streaming/audio/renderers/sdl.h \
     gui/computermodel.h \
@@ -243,6 +252,7 @@ HEADERS += \
     gui/backdropgradient.h \
     gui/consoleimageprovider.h \
     gui/frameanimationdriver.h \
+    gui/motionstore.h \
     streaming/video/decoder.h \
     streaming/bandwidth.h \
     streaming/streamutils.h \

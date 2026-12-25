@@ -17,6 +17,9 @@ class BackdropGradient : public QQuickItem
     // Artwork to take the colors from. Fades out if it is empty or has no real cover.
     Q_PROPERTY(QString art MEMBER m_Art WRITE setArt NOTIFY artChanged)
 
+    // Time in ms until the colors have nearly arrived
+    Q_PROPERTY(int followTime MEMBER m_FollowTime NOTIFY followTimeChanged)
+
 public:
     explicit BackdropGradient(QQuickItem* parent = nullptr);
 
@@ -27,6 +30,7 @@ public:
 
 signals:
     void artChanged();
+    void followTimeChanged();
 
 protected:
     QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) override;
@@ -44,6 +48,7 @@ private:
     QImage render() const;
 
     QString m_Art;
+    int m_FollowTime;
     Channel m_Channels[ChannelCount];
     QAbstractAnimation* m_Animation;
     bool m_ColorsChanged;

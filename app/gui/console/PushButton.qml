@@ -36,7 +36,7 @@ Item {
     Item {
         anchors.fill: parent
         scale: mouse.pressed ? 0.95 : 1
-        Behavior on scale { NumberAnimation { duration: Theme.medium; easing.type: Easing.OutQuart } }
+        Behavior on scale { NumberAnimation { duration: Motion.ms.press; easing.bezierCurve: Motion.curve.press } }
 
         Rectangle {
             anchors.fill: parent
@@ -46,7 +46,7 @@ Item {
             border.color: "#ffffff"
             border.width: 2.5 * Theme.u
             opacity: button.activeFocus ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+            Behavior on opacity { NumberAnimation { duration: Motion.ms.hover; easing.bezierCurve: Motion.curve.hover } }
         }
 
         Rectangle {
@@ -55,7 +55,7 @@ Item {
             color: button.primary ? (button.hovered ? "#dfe7ff" : "#ffffff")
                                   : button.kind === "ghost" ? (button.hovered ? Theme.fillStrong : Qt.rgba(1, 1, 1, 0))
                                                             : (button.hovered ? Theme.fillStrongHover : Theme.fillStrong)
-            Behavior on color { ColorAnimation { duration: Theme.fast } }
+            Behavior on color { ColorAnimation { duration: Motion.ms.hover; easing.bezierCurve: Motion.curve.hover } }
         }
 
         Row {

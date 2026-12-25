@@ -8,6 +8,7 @@
 #include <QVector>
 
 #include "SDL_compat.h"
+#include "streamtuner.h"
 #include "settings/streamingpreferences.h"
 
 class QPainter;
@@ -193,6 +194,9 @@ private:
     Action handleMouseEvent(const SDL_Event& event);
     QPoint windowToPanel(int x, int y) const;
     int volumeAt(int x) const;
+    bool handleTunerEvent(const SDL_Event& event);
+    bool isTunerVisible() const;
+    int tunerLeft();
 
     // Elements that can be focused, for the highlight animation
     int focusedElement() const;
@@ -255,6 +259,9 @@ private:
     double m_Highlight[ElementMax];
     bool m_Dirty;
     Uint32 m_LastTick;
+
+    // Developer tool above the menu
+    StreamTuner m_Tuner;
 
     Layout m_Layout;
     QImage m_Base;  // Background and header, which rarely change

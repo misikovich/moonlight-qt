@@ -46,8 +46,8 @@ Column {
 
     SequentialAnimation {
         id: fade
-        NumberAnimation { target: toasts; property: "opacity"; to: 1; duration: 240; easing.type: Easing.InOutQuad }
+        NumberAnimation { target: toasts; property: "opacity"; to: 1; duration: Motion.ms.toast; easing.bezierCurve: Motion.curve.toast }
         PauseAnimation { duration: toasts.timeout }
-        NumberAnimation { target: toasts; property: "opacity"; to: 0; duration: 240; easing.type: Easing.InOutQuad }
+        NumberAnimation { target: toasts; property: "opacity"; to: 0; duration: Motion.ms.toast; easing.bezierCurve: Motion.curve.toast }
     }
 }
