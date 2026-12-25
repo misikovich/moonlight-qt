@@ -27,8 +27,8 @@ static const QColor k_DangerDarkColor(0xB4, 0x23, 0x2A);
 #define PANEL_HEIGHT 380
 #define CONTENT_WIDTH 1136
 
-#define SLIDE_IN_MS 340
-#define SLIDE_OUT_MS 240
+#define SLIDE_IN_MS 500
+#define SLIDE_OUT_MS 500
 
 // Time in ms after which about two thirds of a highlight change is done
 #define HIGHLIGHT_TIME 55.0
@@ -304,6 +304,9 @@ void StreamMenu::close()
         m_Open = false;
         m_DraggingVolume = false;
         slideTo(0);
+
+        // Without anything to slide, the next tick still has to remove the overlay
+        m_Dirty |= m_Slide <= 0;
     }
 }
 
@@ -355,6 +358,9 @@ bool StreamMenu::needsTick() const
     if (!m_Open) {
         return false;
     }
+    if (m_Tuner.needsTick()) {
+        return true;
+    }
 
     if (m_SettingsShown != (m_SettingsOpen ? 1 : 0)) {
         return true;
@@ -396,6 +402,11 @@ void StreamMenu::tick()
         }
     }
 
+    if (isTunerVisible() && m_Tuner.needsTick()) {
+        m_Tuner.tick();
+        presentNeeded = true;
+    }
+
     if (m_Slide != m_SlideTarget) {
         // Fast start and a soft landing, without any overshoot
         const bool opening = m_SlideTarget > m_SlideFrom;
@@ -404,11 +415,15 @@ void StreamMenu::tick()
         const double progress = qMin(1.0, (now - m_SlideStart) / duration);
         m_Slide = progress >= 1 ? m_SlideTarget :
                       m_SlideFrom + (m_SlideTarget - m_SlideFrom) *
-                      MotionStore::get()->ease(motion, progress, 1 - qPow(1 - progress, 3));
+                      MotionStore::get()->ease(motion, progress, 1 - qPow(1 - progress, 4));
         presentNeeded = true;
     }
 
-    if (m_Slide <= 0 && m_SlideTarget <= 0) {
+    if (m_Slide <= 0 && m_SlideTarget <= 0 && m_Open) {
+        // Only the tuner closes the menu without really closing it
+        slideTo(1);
+    }
+    else if (m_Slide <= 0 && m_SlideTarget <= 0) {
         m_OverlayManager.setOverlayState(Overlay::OverlayStreamMenu, false);
         return;
     }
@@ -437,17 +452,29 @@ void StreamMenu::present()
     // Renderers put the overlay at the bottom of the window. The part of the
     // panel that is still below the window is left out to make it slide.
     const int height = visibleHeight();
-    if (height <= 0) {
+    const bool tuner = isTunerVisible();
+    if (height <= 0 && !tuner) {
         return;
     }
 
-    SDL_Surface* surface = StreamFade::createSurface(m_Panel.width(), height);
+    // The tuner stays where it is while the menu moves
+    const int top = tuner ? StreamTuner::height(m_Layout.u) + m_Panel.height() - height : 0;
+    SDL_Surface* surface = StreamFade::createSurface(m_Panel.width(), top + height);
     if (surface == nullptr) {
         return;
     }
 
+    if (tuner) {
+        const QImage& image = m_Tuner.image(m_Layout.u);
+        const int left = tunerLeft();
+        const int width = qMin(image.width(), m_Panel.width() - left);
+        for (int y = 0; y < image.height(); y++) {
+            memcpy((Uint8*)surface->pixels + y * surface->pitch + left * 4, image.constScanLine(y), width * 4);
+        }
+    }
+
     for (int y = 0; y < height; y++) {
-        memcpy((Uint8*)surface->pixels + y * surface->pitch, m_Panel.constScanLine(y), m_Panel.width() * 4);
+        memcpy((Uint8*)surface->pixels + (top + y) * surface->pitch, m_Panel.constScanLine(y), m_Panel.width() * 4);
     }
 
     m_OverlayManager.updateOverlaySurface(Overlay::OverlayStreamMenu, surface);
@@ -784,6 +811,62 @@ int StreamMenu::volumeAt(int x) const
     return qBound(0, qRound(position * 100 / VOLUME_STEP) * VOLUME_STEP, 100);
 }
 
+bool StreamMenu::isTunerVisible() const
+{
+    return m_Open && m_Tuner.isOpen() && !m_Panel.isNull();
+}
+
+int StreamMenu::tunerLeft()
+{
+    // Aligned with the back button
+    return qMax(0, m_Layout.back.right() + 1 - m_Tuner.image(m_Layout.u).width());
+}
+
+// Returns true if the event is for the tuner instead of the menu
+bool StreamMenu::handleTunerEvent(const SDL_Event& event)
+{
+    if (!isTunerVisible() || m_DraggingVolume) {
+        return false;
+    }
+
+    // Position in the box, which is above the space of the whole menu
+    auto toTuner = [this](int x, int y) {
+        return windowToPanel(x, y) + QPoint(-tunerLeft(), StreamTuner::height(m_Layout.u) + m_Panel.height() - visibleHeight());
+    };
+
+    if (event.type == SDL_MOUSEMOTION) {
+        const QPoint pos = toTuner(event.motion.x, event.motion.y);
+        if (m_Tuner.hover(pos)) {
+            refresh();
+        }
+        return m_Tuner.image(m_Layout.u).rect().contains(pos);
+    }
+    if (event.type == SDL_MOUSEWHEEL) {
+        if (event.wheel.y == 0 || m_Tuner.wheel(event.wheel.y > 0 ? 1 : -1) == StreamTuner::Result::None) {
+            return false;
+        }
+        refresh();
+        return true;
+    }
+    if (event.type == SDL_MOUSEBUTTONDOWN) {
+        const QPoint pos = toTuner(event.button.x, event.button.y);
+        if (!m_Tuner.image(m_Layout.u).rect().contains(pos)) {
+            return false;
+        }
+
+        // See handleMouseEvent() for the short clicks
+        if (event.button.button == SDL_BUTTON_LEFT &&
+                (m_LastMouseUp == 0 || event.button.timestamp - m_LastMouseUp >= 10)) {
+            refresh();
+            if (m_Tuner.press(pos) == StreamTuner::Result::PlayMenu) {
+                slideTo(0);
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
 StreamMenu::Action StreamMenu::handleMouseEvent(const SDL_Event& event)
 {
     switch (event.type) {
@@ -947,6 +1030,21 @@ bool StreamMenu::handleEvent(const SDL_Event& event, Action& action)
 
         m_UsingGamepad = false;
 
+        // Same keys as for the motion panel of the UI, see MotionLab.qml. Only in dev builds.
+#ifdef Q_OS_DARWIN
+        const int tunerModifiers = KMOD_CTRL | KMOD_GUI;
+#else
+        const int tunerModifiers = KMOD_CTRL;
+#endif
+        if (MotionStore::toolsEnabled() && (keysym.mod & tunerModifiers) && (keysym.mod & KMOD_SHIFT) &&
+                (keysym.sym == SDLK_m || keysym.scancode == SDL_SCANCODE_M)) {
+            if (!event.key.repeat) {
+                m_Tuner.toggle();
+                refresh();
+            }
+            return true;
+        }
+
         // Holding a key must not flip through the display modes
         if (event.key.repeat && !m_SettingsOpen && m_SelectedItem == ItemDisplayMode &&
                 (keysym.sym == SDLK_UP || keysym.sym == SDLK_DOWN)) {
@@ -1004,7 +1102,9 @@ bool StreamMenu::handleEvent(const SDL_Event& event, Action& action)
     case SDL_MOUSEBUTTONUP:
     case SDL_MOUSEWHEEL:
         m_UsingGamepad = false;
-        action = handleMouseEvent(event);
+        if (!handleTunerEvent(event)) {
+            action = handleMouseEvent(event);
+        }
         break;
 
     case SDL_FINGERDOWN:

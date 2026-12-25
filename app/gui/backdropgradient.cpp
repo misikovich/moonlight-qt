@@ -80,7 +80,7 @@ static QHash<QString, QPair<QColor, QColor>> s_Colors;
 
 BackdropGradient::BackdropGradient(QQuickItem* parent)
     : QQuickItem(parent),
-      m_FollowTime(1000),
+      m_FollowTime(1420),
       m_Channels(),
       m_Animation(new BackdropAnimation(this)),
       m_ColorsChanged(true)

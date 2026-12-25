@@ -7,8 +7,9 @@ import "easings.js" as Easings
 
 // Every animation of the UI, with its duration in ms and its curve. Use them like this:
 //     duration: Motion.ms.ring; easing.bezierCurve: Motion.curve.ring
-// MotionPanel (Ctrl+Shift+D) changes them while the app is running. To make a change
-// permanent, copy it from there and change the defaults here.
+// MotionPanel (Ctrl+Shift+M) changes them while the app is running, and StreamTuner (the
+// same keys in the Quick Menu) those of the stream. Only dev builds have them. To make a
+// change permanent, copy it from the panel and change the defaults here.
 QtObject {
     id: motion
 
@@ -17,11 +18,11 @@ QtObject {
     readonly property var groups: [
         {
             "id": "pages", "name": "Pages", "replay": true,
-            "style": "fade", "styles": ["fade", "slide", "zoom", "none"],
+            "style": "zoom", "styles": ["fade", "slide", "zoom", "none"],
             "tokens": [
-                { "id": "pageOut", "name": "Old page leaves", "ms": 200, "curve": "InOutQuad", "styled": true },
-                { "id": "pageDelay", "name": "Wait before the new page", "ms": 110, "styled": true },
-                { "id": "pageIn", "name": "New page appears", "ms": 300, "curve": "InOutQuad", "styled": true },
+                { "id": "pageOut", "name": "Old page leaves", "ms": 430, "curve": "OutQuart", "styled": true },
+                { "id": "pageDelay", "name": "Wait before the new page", "ms": 80, "styled": true },
+                { "id": "pageIn", "name": "New page appears", "ms": 570, "curve": "OutQuart", "styled": true },
                 { "id": "topBar", "name": "Top bar fade", "ms": 240, "curve": "InOutQuad" },
                 { "id": "topBarSwap", "name": "Title turns into PC name", "ms": 420, "curve": "Linear" }
             ]
@@ -54,9 +55,9 @@ QtObject {
         {
             "id": "background", "name": "Background",
             "tokens": [
-                { "id": "backdropColors", "name": "Colors follow the game", "ms": 1000 },
+                { "id": "backdropColors", "name": "Colors follow the game", "ms": 1420 },
                 { "id": "backdropGlow", "name": "Glow fade", "ms": 700, "curve": "InOutQuad" },
-                { "id": "backdropDim", "name": "Dims for settings", "ms": 450, "curve": "InOutQuad" }
+                { "id": "backdropDim", "name": "Dims for settings", "ms": 1300, "curve": "OutQuart" }
             ]
         },
         {
@@ -145,8 +146,8 @@ QtObject {
             "tokens": [
                 { "id": "curtainIn", "name": "App fades to black", "ms": 200, "curve": "InOutQuad" },
                 { "id": "curtainOut", "name": "App returns from black", "ms": 380, "curve": "InOutQuad" },
-                { "id": "menuIn", "name": "Quick Menu opens", "ms": 340, "curve": "OutCubic" },
-                { "id": "menuOut", "name": "Quick Menu closes", "ms": 240, "curve": "OutCubic" },
+                { "id": "menuIn", "name": "Quick Menu opens", "ms": 500, "curve": "OutQuart" },
+                { "id": "menuOut", "name": "Quick Menu closes", "ms": 500, "curve": "OutQuart" },
                 { "id": "streamIn", "name": "Stream appears", "ms": 420, "curve": "InOutSine" },
                 { "id": "streamOut", "name": "Stream leaves", "ms": 260, "curve": "InOutSine" },
                 { "id": "windowFade", "name": "Window crossfade (macOS)", "ms": 260, "curve": "Linear" }
@@ -158,6 +159,18 @@ QtObject {
     readonly property var changes: state.tokens || {}
     readonly property real speed: state.speed || 1
     readonly property bool changed: Object.keys(state).length > 0
+
+    // Qt is suspended during a stream, so StreamTuner changes the animations there
+    Component.onCompleted: {
+        if (!MotionStore.toolsEnabled) {
+            return
+        }
+        var stream = groups.filter(function(group) { return group.id === "stream" })[0]
+        var curves = Easings.names.filter(function(name) { return name !== "Custom" })
+        MotionStore.describe(stream.tokens, curves.map(function(name) {
+            return { "name": name, "points": Easings.points(name) }
+        }))
+    }
 
     // Changes to play the entrance of the PCs and games again
     property int replayCount: 0

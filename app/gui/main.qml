@@ -430,7 +430,7 @@ ApplicationWindow {
         currentUuid: stackView.currentItem instanceof AppView ? stackView.currentItem.computerUuid : ""
     }
 
-    // Panel for tuning the animations, on Ctrl+Shift+D
+    // Panel for tuning the animations, on Ctrl+Shift+M
     MotionLab {}
 
     // Covers everything while the window switches between the UI and a stream
