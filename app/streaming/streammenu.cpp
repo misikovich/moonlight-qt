@@ -682,7 +682,7 @@ StreamMenu::Action StreamMenu::activateItem(int item)
         return adjustItem(item, -1);
 
     case ItemForceQuitApp:
-        // Require a second confirmation before quitting the app
+        // Require a second confirmation before sending Alt+F4
         if (m_ForceQuitArmed) {
             return Action::ForceQuitApp;
         }
@@ -1436,7 +1436,7 @@ void StreamMenu::paintTiles(QPainter& painter)
         tr("Stream settings"),
         tr("Volume"),
         tr("Display mode"),
-        m_ForceQuitArmed ? tr("Press again") : tr("Force quit app"),
+        m_ForceQuitArmed ? tr("Confirm Alt+F4") : tr("Force quit app"),
     };
 
     QString details[ItemMax];
