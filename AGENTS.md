@@ -9,9 +9,18 @@ If `.dev/AGENTS.local.md` exists, read it too. It holds notes for the local mach
 - Keep changes to upstream files small. Put new code in its own files where possible, because every changed upstream line can conflict later.
 - Merge upstream, never rebase or force-push `master`. Do large work on short-lived branches and merge `master` into them often.
 - When a merge conflicts, keep both upstream's fix and our feature. Never drop one to make the conflict go away.
-- CI is manual on purpose. Keep `workflow_dispatch` as the only trigger in `.github/workflows/build.yml`.
+- CI is manual on purpose. Keep `workflow_dispatch` as the only trigger in `.github/workflows/build.yml`. Only the quick commit message check runs by itself, on pull requests.
 - Never commit secrets, IP addresses, host names, or local paths. Check screenshots for private content before committing them.
 - `README.md` is for users: plain language, what it does first. Build details go in `docs/BUILDING.md`. When upstream changes the build section of its README, port the change there.
+
+## Commits
+
+Commit messages and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org): `<type>[(scope)][!]: <description>`, for example `fix(menu): stop the stutter when it opens`.
+
+- Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`. The scope is optional and names the area, such as `menu`, `ui`, `video`, `input`, or `macos`.
+- Start the description with a lowercase verb in the imperative, without a period at the end. Put the reason in the body, after an empty line. Mark breaking changes with `!`.
+- Turn the check on once per clone: `git config core.hooksPath .githooks`. `.github/workflows/commit-messages.yml` checks pull requests with the same script, `scripts/check-commit-messages.sh`.
+- Merge commits and commits that come from upstream are not checked. Title a pull request that merges upstream `chore: merge upstream ...`, and never squash it.
 
 ## Build and check
 
