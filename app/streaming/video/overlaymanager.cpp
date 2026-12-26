@@ -88,9 +88,35 @@ SDL_Surface* OverlayManager::getUpdatedOverlaySurface(OverlayType type)
     return (SDL_Surface*)SDL_AtomicSetPtr((void**)&m_Overlays[type].surface, nullptr);
 }
 
-void OverlayManager::updateOverlaySurface(OverlayType type, SDL_Surface* surface)
+int OverlayManager::getOverlaySlideTop(OverlayType type)
+{
+    return m_Overlays[type].slideTop;
+}
+
+OverlaySlide& OverlayManager::slide()
+{
+    return m_Slide;
+}
+
+bool OverlayManager::isOverlaySlideSupported()
+{
+    QReadLocker lock(&m_OverlayRendererLock);
+    return m_Renderer != nullptr && m_Renderer->supportsOverlaySlide();
+}
+
+void OverlayManager::redrawOverlay(OverlayType type)
+{
+    QReadLocker lock(&m_OverlayRendererLock);
+    if (m_Overlays[type].enabled && m_Renderer != nullptr && m_Redraw) {
+        m_Redraw();
+    }
+}
+
+void OverlayManager::updateOverlaySurface(OverlayType type, SDL_Surface* surface, int slideTop)
 {
     SDL_assert(m_Overlays[type].prerendered);
+
+    m_Overlays[type].slideTop = slideTop >= 0 ? slideTop : surface->h;
 
     // Takes ownership of the surface
     SDL_Surface* oldSurface = (SDL_Surface*)SDL_AtomicSetPtr((void**)&m_Overlays[type].surface, surface);

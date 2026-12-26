@@ -204,6 +204,9 @@ private:
     static int buttonElement(int button) { return ItemMax + RowMax + button; }
     enum { ElementMax = ItemMax + RowMax + ButtonMax };
 
+    // Whether something other than the position of the panel changes
+    bool needsUpload() const;
+
     void slideTo(double target);
     int visibleHeight() const;
     void startTicking();
@@ -250,11 +253,10 @@ private:
     // Left stick direction last used for navigation, per axis
     int m_StickDirection[2];
 
+    // The position is in OverlayManager::slide(). This is set until its end was handled.
+    bool m_Sliding;
+
     // Animation, all from 0 to 1
-    double m_Slide;
-    double m_SlideFrom;
-    double m_SlideTarget;
-    Uint32 m_SlideStart;
     double m_SettingsShown;
     double m_Highlight[ElementMax];
     bool m_Dirty;
