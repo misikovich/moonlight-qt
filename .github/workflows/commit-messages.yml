@@ -1,0 +1,35 @@
+---
+name: Commit messages
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: commit-messages-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  conventional-commits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Check the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: scripts/check-commit-messages.sh --title "$TITLE"
+
+      # Commits merged from upstream keep upstream's style.
+      - name: Check the commits
+        if: ${{ !cancelled() }}
+        env:
+          BASE: origin/${{ github.event.pull_request.base.ref }}
+        run: |
+          git fetch --no-tags https://github.com/moonlight-stream/moonlight-qt.git master
+          scripts/check-commit-messages.sh --range HEAD --not "$BASE" FETCH_HEAD
