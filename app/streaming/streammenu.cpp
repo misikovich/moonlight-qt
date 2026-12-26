@@ -167,10 +167,7 @@ StreamMenu::StreamMenu(Overlay::OverlayManager& overlayManager)
       m_OptionIndex(),
       m_InitialIndex(),
       m_StickDirection(),
-      m_Slide(0),
-      m_SlideFrom(0),
-      m_SlideTarget(0),
-      m_SlideStart(0),
+      m_Sliding(false),
       m_SettingsShown(0),
       m_Highlight(),
       m_Dirty(false),
@@ -295,6 +292,7 @@ void StreamMenu::open(SDL_Window* window, const StreamSettings& current, const S
     m_Dirty = false;
 
     m_OverlayManager.setOverlayState(Overlay::OverlayStreamMenu, true);
+    present();
     slideTo(1);
 }
 
@@ -304,19 +302,17 @@ void StreamMenu::close()
         m_Open = false;
         m_DraggingVolume = false;
         slideTo(0);
-
-        // Without anything to slide, the next tick still has to remove the overlay
-        m_Dirty |= m_Slide <= 0;
     }
 }
 
 void StreamMenu::hide()
 {
-    if (m_Open || m_Slide > 0 || m_SlideTarget > 0) {
+    if (m_Open || m_Sliding) {
         m_Open = false;
         m_DraggingVolume = false;
         m_Dirty = false;
-        m_Slide = m_SlideTarget = 0;
+        m_Sliding = false;
+        m_OverlayManager.slide().jump(0);
         m_OverlayManager.setOverlayState(Overlay::OverlayStreamMenu, false);
     }
 }
@@ -329,9 +325,15 @@ bool StreamMenu::isOpen() const
 void StreamMenu::slideTo(double target)
 {
     startTicking();
-    m_SlideFrom = m_Slide;
-    m_SlideTarget = target;
-    m_SlideStart = SDL_GetTicks();
+    m_Sliding = true;
+
+    // Fast start and a soft landing, without any overshoot
+    const bool opening = target > m_OverlayManager.slide().position();
+    const QString motion = opening ? "menuIn" : "menuOut";
+    m_OverlayManager.slide().start(target, MotionStore::get()->ms(motion, opening ? SLIDE_IN_MS : SLIDE_OUT_MS),
+                                   [&motion](double progress) {
+        return MotionStore::get()->ease(motion, progress, 1 - qPow(1 - progress, 4));
+    });
 }
 
 void StreamMenu::startTicking()
@@ -344,7 +346,7 @@ void StreamMenu::startTicking()
 
 void StreamMenu::refresh()
 {
-    if (m_Open || m_Slide != m_SlideTarget) {
+    if (m_Open || m_Sliding) {
         startTicking();
         m_Dirty = true;
     }
@@ -352,7 +354,12 @@ void StreamMenu::refresh()
 
 bool StreamMenu::needsTick() const
 {
-    if (m_Dirty || m_Slide != m_SlideTarget) {
+    return m_Sliding || needsUpload();
+}
+
+bool StreamMenu::needsUpload() const
+{
+    if (m_Dirty) {
         return true;
     }
     if (!m_Open) {
@@ -380,10 +387,15 @@ void StreamMenu::tick()
         return;
     }
 
+    // Read this first, so that the last call shows the final position
+    const bool sliding = m_OverlayManager.slide().isMoving();
+
     // Large panels take longer to draw and upload, so update them less often
+    const bool rendererSlides = m_OverlayManager.isOverlaySlideSupported();
+    const bool largeUpload = m_Panel.width() > 2560 && (needsUpload() || !rendererSlides);
     const Uint32 now = SDL_GetTicks();
     const Uint32 elapsed = now - m_LastTick;
-    if (elapsed < (m_Panel.width() > 2560 ? 15u : 8u) && !m_Panel.isNull()) {
+    if (elapsed < (largeUpload ? 15u : 8u) && !m_Panel.isNull()) {
         return;
     }
     m_LastTick = now;
@@ -407,23 +419,22 @@ void StreamMenu::tick()
         presentNeeded = true;
     }
 
-    if (m_Slide != m_SlideTarget) {
-        // Fast start and a soft landing, without any overshoot
-        const bool opening = m_SlideTarget > m_SlideFrom;
-        const QString motion = opening ? "menuIn" : "menuOut";
-        const double duration = MotionStore::get()->ms(motion, opening ? SLIDE_IN_MS : SLIDE_OUT_MS);
-        const double progress = qMin(1.0, (now - m_SlideStart) / duration);
-        m_Slide = progress >= 1 ? m_SlideTarget :
-                      m_SlideFrom + (m_SlideTarget - m_SlideFrom) *
-                      MotionStore::get()->ease(motion, progress, 1 - qPow(1 - progress, 4));
-        presentNeeded = true;
+    if (m_Sliding) {
+        m_Sliding = sliding;
+        if (rendererSlides) {
+            m_OverlayManager.redrawOverlay(Overlay::OverlayStreamMenu);
+        }
+        else {
+            presentNeeded = true;
+        }
     }
 
-    if (m_Slide <= 0 && m_SlideTarget <= 0 && m_Open) {
+    const bool hidden = !m_Sliding && m_OverlayManager.slide().target() <= 0;
+    if (hidden && m_Open) {
         // Only the tuner closes the menu without really closing it
         slideTo(1);
     }
-    else if (m_Slide <= 0 && m_SlideTarget <= 0) {
+    else if (hidden) {
         m_OverlayManager.setOverlayState(Overlay::OverlayStreamMenu, false);
         return;
     }
@@ -438,7 +449,7 @@ void StreamMenu::tick()
 
 int StreamMenu::visibleHeight() const
 {
-    return qBound(0, qRound(m_Panel.height() * m_Slide), m_Panel.height());
+    return m_OverlayManager.slide().visibleRows(m_Panel.height());
 }
 
 QImage StreamMenu::getVisiblePanel() const
@@ -449,9 +460,10 @@ QImage StreamMenu::getVisiblePanel() const
 
 void StreamMenu::present()
 {
-    // Renderers put the overlay at the bottom of the window. The part of the
-    // panel that is still below the window is left out to make it slide.
-    const int height = visibleHeight();
+    // Renderers put the overlay at the bottom of the window. If they can't make it
+    // slide, the part of the panel that is still below the window is left out.
+    const bool rendererSlides = m_OverlayManager.isOverlaySlideSupported();
+    const int height = rendererSlides ? m_Panel.height() : visibleHeight();
     const bool tuner = isTunerVisible();
     if (height <= 0 && !tuner) {
         return;
@@ -477,7 +489,7 @@ void StreamMenu::present()
         memcpy((Uint8*)surface->pixels + (top + y) * surface->pitch, m_Panel.constScanLine(y), m_Panel.width() * 4);
     }
 
-    m_OverlayManager.updateOverlaySurface(Overlay::OverlayStreamMenu, surface);
+    m_OverlayManager.updateOverlaySurface(Overlay::OverlayStreamMenu, surface, rendererSlides ? top : -1);
 }
 
 void StreamMenu::setSavedSettings(const StreamSettings& saved)

@@ -58,6 +58,7 @@ public:
     virtual int getDecoderColorRange() override;
     virtual int getDecoderCapabilities() override;
     virtual bool isFrameRedrawSupported() override { return true; }
+    virtual bool supportsOverlaySlide() override { return true; }
     virtual bool isPixelFormatSupported(int videoFormat, enum AVPixelFormat pixelFormat) override;
     virtual AVPixelFormat getPreferredPixelFormat(int videoFormat) override;
 
@@ -132,6 +133,7 @@ private:
         // lock when hasStagingOverlay is true.
         bool hasOverlay;
         pl_overlay overlay;
+        int slideTop;
 
         // This state is written by the overlay update thread
         //
@@ -143,6 +145,7 @@ private:
         // as long as hasStagingOverlay is false.
         bool hasStagingOverlay;
         pl_overlay stagingOverlay;
+        int stagingSlideTop;
     } m_Overlays[Overlay::OverlayMax] = {};
 
     // Device context used for hwaccel decoders

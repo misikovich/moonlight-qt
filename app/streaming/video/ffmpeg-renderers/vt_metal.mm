@@ -69,6 +69,10 @@ public:
           m_LastMenuUpdate(0),
           m_FastDisplayLink(false),
           m_LatestUnrenderedFrame(nullptr),
+          m_LastFrame(nullptr),
+          m_MenuChanged(false),
+          m_MenuSlideTop(0),
+          m_DrawnMenuRows(0),
           m_FrameLock(SDL_CreateMutex()),
           m_FrameReady(SDL_CreateCond()),
           m_TextureCache(nullptr),
@@ -100,6 +104,7 @@ public:
         // Stop the display link and free associated state
         stopDisplayLink();
         av_frame_free(&m_LatestUnrenderedFrame);
+        av_frame_free(&m_LastFrame);
         SDL_DestroyCond(m_FrameReady);
         SDL_DestroyMutex(m_FrameLock);
 
@@ -556,8 +561,46 @@ public:
         return true;
     }}
 
+    // Draws a part of an overlay with its lower edge at y
+    void drawOverlayRows(id<MTLRenderCommandEncoder> renderEncoder, id<MTLTexture> texture,
+                         SDL_FRect renderRect, int firstRow, int rows, float y)
+    {
+        if (rows <= 0) {
+            return;
+        }
+
+        const float top = (float)firstRow / texture.height;
+        const float bottom = (float)(firstRow + rows) / texture.height;
+        renderRect.y = y;
+        renderRect.h = rows;
+
+        // Convert screen space to normalized device coordinates
+        StreamUtils::screenSpaceToNormalizedDeviceCoords(&renderRect, m_LastDrawableWidth, m_LastDrawableHeight);
+
+        Vertex verts[] =
+        {
+            { { renderRect.x, renderRect.y, 0.0f, 1.0f }, { 0.0f, bottom } },
+            { { renderRect.x, renderRect.y+renderRect.h, 0.0f, 1.0f }, { 0.0f, top } },
+            { { renderRect.x+renderRect.w, renderRect.y, 0.0f, 1.0f }, { 1.0f, bottom } },
+            { { renderRect.x+renderRect.w, renderRect.y+renderRect.h, 0.0f, 1.0f }, { 1.0f, top } },
+        };
+
+        [renderEncoder setRenderPipelineState:m_OverlayPipelineState];
+        [renderEncoder setFragmentTexture:texture atIndex:0];
+        [renderEncoder setVertexBytes:verts length:sizeof(verts) atIndex:0];
+        [renderEncoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:SDL_arraysize(verts)];
+    }
+
+    // How much of the sliding part of the stream menu is in the window at a time
+    // of CACurrentMediaTime(), or now for 0
+    int visibleMenuRows(int slidingRows, CFTimeInterval time)
+    {
+        const double secondsFromNow = time > 0 ? time - CACurrentMediaTime() : 0;
+        return Session::get()->getOverlayManager().slide().visibleRows(slidingRows, SDL_max(0.0, secondsFromNow));
+    }
+
     // Caller frees frame after we return
-    virtual void renderFrameIntoDrawable(AVFrame* frame, id<CAMetalDrawable> drawable)
+    virtual void renderFrameIntoDrawable(AVFrame* frame, id<CAMetalDrawable> drawable, CFTimeInterval presentTime = 0)
     { @autoreleasepool {
         std::array<CVMetalTextureRef, MAX_VIDEO_PLANES> cvMetalTextures;
         std::array<id<MTLTexture>, MAX_VIDEO_PLANES> swTextures = {};
@@ -616,6 +659,7 @@ public:
             // Try to acquire a reference on the overlay texture
             SDL_AtomicLock(&m_OverlayLock);
             overlayTexture = [m_OverlayTextures[i] retain];
+            const int slideTop = i == Overlay::OverlayStreamMenu ? m_MenuSlideTop : (int)overlayTexture.height;
             SDL_AtomicUnlock(&m_OverlayLock);
 
             if (overlayTexture) {
@@ -639,21 +683,14 @@ public:
                 renderRect.w = overlayTexture.width;
                 renderRect.h = overlayTexture.height;
 
-                // Convert screen space to normalized device coordinates
-                StreamUtils::screenSpaceToNormalizedDeviceCoords(&renderRect, m_LastDrawableWidth, m_LastDrawableHeight);
-
-                Vertex verts[] =
-                {
-                    { { renderRect.x, renderRect.y, 0.0f, 1.0f }, { 0.0f, 1.0f } },
-                    { { renderRect.x, renderRect.y+renderRect.h, 0.0f, 1.0f }, { 0.0f, 0} },
-                    { { renderRect.x+renderRect.w, renderRect.y, 0.0f, 1.0f }, { 1.0f, 1.0f} },
-                    { { renderRect.x+renderRect.w, renderRect.y+renderRect.h, 0.0f, 1.0f }, { 1.0f, 0} },
-                };
-
-                [renderEncoder setRenderPipelineState:m_OverlayPipelineState];
-                [renderEncoder setFragmentTexture:overlayTexture atIndex:0];
-                [renderEncoder setVertexBytes:verts length:sizeof(verts) atIndex:0];
-                [renderEncoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:SDL_arraysize(verts)];
+                // The rows from slideTop on are only drawn as far as they are in the window
+                const int height = (int)overlayTexture.height;
+                const int visibleRows = slideTop < height ? visibleMenuRows(height - slideTop, presentTime) : 0;
+                if (i == Overlay::OverlayStreamMenu) {
+                    m_DrawnMenuRows = visibleRows;
+                }
+                drawOverlayRows(renderEncoder, overlayTexture, renderRect, 0, slideTop, renderRect.y + height - slideTop);
+                drawOverlayRows(renderEncoder, overlayTexture, renderRect, slideTop, visibleRows, renderRect.y);
 
                 [overlayTexture release];
             }
@@ -871,6 +908,7 @@ public:
         }
 
         if (type == Overlay::OverlayStreamMenu) {
+            m_MenuChanged = true;
             m_LastMenuUpdate = SDL_GetTicks();
             updateDisplayLinkRate();
         }
@@ -911,6 +949,9 @@ public:
         newSurface = nullptr;
 
         SDL_AtomicLock(&m_OverlayLock);
+        if (type == Overlay::OverlayStreamMenu) {
+            m_MenuSlideTop = Session::get()->getOverlayManager().getOverlaySlideTop(type);
+        }
         m_OverlayTextures[type] = newTexture;
         SDL_AtomicUnlock(&m_OverlayLock);
     }}
@@ -976,6 +1017,11 @@ public:
 
             [m_DisplayLinkDelegate release];
             m_DisplayLinkDelegate = nullptr;
+
+            // The Metal layer may change now, so don't draw this frame again
+            SDL_LockMutex(m_FrameLock);
+            av_frame_free(&m_LastFrame);
+            SDL_UnlockMutex(m_FrameLock);
         }
     }
 
@@ -1044,7 +1090,26 @@ public:
 
     bool isFrameRedrawSupported() override
     {
+        // The display link does this in step with the display, see renderLatestFrameOnDrawable()
+        return !hasDisplayLink();
+    }
+
+    bool supportsOverlaySlide() override
+    {
         return true;
+    }
+
+    // Whether the stream menu looks different at that time than in the last picture.
+    // NB: The menu and the display link both use the main thread.
+    bool isMenuRedrawNeeded(CFTimeInterval presentTime)
+    {
+        if (m_MenuChanged) {
+            return true;
+        }
+
+        id<MTLTexture> texture = m_OverlayTextures[Overlay::OverlayStreamMenu];
+        const int slidingRows = texture != nullptr ? (int)texture.height - m_MenuSlideTop : 0;
+        return slidingRows > 0 && visibleMenuRows(slidingRows, presentTime) != m_DrawnMenuRows;
     }
 
     bool notifyWindowChanged(PWINDOW_STATE_CHANGE_INFO info) override
@@ -1061,10 +1126,15 @@ public:
         return unhandledStateFlags == 0;
     }
 
-    void renderLatestFrameOnDrawable(id<CAMetalDrawable> drawable, CFTimeInterval targetTimestamp)
+    void renderLatestFrameOnDrawable(id<CAMetalDrawable> drawable, CFTimeInterval targetTimestamp,
+                                     CFTimeInterval presentTime)
     {
         AVFrame* frame = nullptr;
 
+        const bool menuRedrawNeeded = isMenuRedrawNeeded(presentTime);
+        if (menuRedrawNeeded) {
+            m_LastMenuUpdate = SDL_GetTicks();
+        }
         updateDisplayLinkRate();
 
         // Determine how long we can wait depending on how long our CAMetalDisplayLink
@@ -1081,11 +1151,20 @@ public:
             frame = m_LatestUnrenderedFrame;
             m_LatestUnrenderedFrame = nullptr;
         }
+        if (frame != nullptr) {
+            // Keep a reference for the animations of the stream menu
+            av_frame_free(&m_LastFrame);
+            m_LastFrame = av_frame_clone(frame);
+        }
+        else if (menuRedrawNeeded && m_LastFrame != nullptr) {
+            frame = av_frame_clone(m_LastFrame);
+        }
         SDL_UnlockMutex(m_FrameLock);
 
-        // Render a frame if we got one in time
+        // Render a frame if we got one in time, or if the menu needs it
         if (frame != nullptr) {
-            renderFrameIntoDrawable(frame, drawable);
+            m_MenuChanged = false;
+            renderFrameIntoDrawable(frame, drawable, presentTime);
             av_frame_free(&frame);
         }
     }
@@ -1101,6 +1180,10 @@ private:
     Uint32 m_LastMenuUpdate;
     bool m_FastDisplayLink;
     AVFrame* m_LatestUnrenderedFrame;
+    AVFrame* m_LastFrame;
+    bool m_MenuChanged;
+    int m_MenuSlideTop;
+    int m_DrawnMenuRows;
     SDL_mutex* m_FrameLock;
     SDL_cond* m_FrameReady;
     CVMetalTextureCacheRef m_TextureCache;
@@ -1140,7 +1223,7 @@ private:
 
 - (void)metalDisplayLink:(CAMetalDisplayLink *)link
              needsUpdate:(CAMetalDisplayLinkUpdate *)update API_AVAILABLE(macos(14.0)) {
-    _renderer->renderLatestFrameOnDrawable(update.drawable, update.targetTimestamp);
+    _renderer->renderLatestFrameOnDrawable(update.drawable, update.targetTimestamp, update.targetPresentationTimestamp);
 }
 
 @end

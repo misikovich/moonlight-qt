@@ -6,6 +6,7 @@
 #include <functional>
 
 #include "SDL_compat.h"
+#include "overlayslide.h"
 #include <SDL_ttf.h>
 
 namespace Overlay {
@@ -27,6 +28,12 @@ public:
     virtual bool supportsOverlay(OverlayType) {
         return true;
     }
+
+    // Whether pre-rendered overlays are drawn where OverlayManager::slide() says.
+    // For other renderers, each step of the movement needs a new surface.
+    virtual bool supportsOverlaySlide() {
+        return false;
+    }
 };
 
 class OverlayManager
@@ -44,7 +51,20 @@ public:
     SDL_Color getOverlayColor(OverlayType type);
     int getOverlayFontSize(OverlayType type);
     SDL_Surface* getUpdatedOverlaySurface(OverlayType type);
-    void updateOverlaySurface(OverlayType type, SDL_Surface* surface);
+
+    // The rows of the surface from slideTop on follow slide(), if the renderer
+    // supports it. The rows above stay in place, which are all of them by default.
+    void updateOverlaySurface(OverlayType type, SDL_Surface* surface, int slideTop = -1);
+
+    // For renderers, to be read in notifyOverlayUpdated() along with the surface
+    int getOverlaySlideTop(OverlayType type);
+
+    // Position of the stream menu, the only overlay that slides
+    OverlaySlide& slide();
+    bool isOverlaySlideSupported();
+
+    // Draws a pre-rendered overlay again without a new surface, because it moved
+    void redrawOverlay(OverlayType type);
 
     // redraw is called when a pre-rendered overlay changed, so that its animations
     // don't have to wait for the next video frame
@@ -64,7 +84,9 @@ private:
 
         TTF_Font* font;
         SDL_Surface* surface;
+        int slideTop;
     } m_Overlays[OverlayMax];
+    OverlaySlide m_Slide;
     IOverlayRenderer* m_Renderer;
     std::function<void()> m_Redraw;
     QByteArray m_FontData;

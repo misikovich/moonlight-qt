@@ -1040,6 +1040,7 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
 
     // Reserve enough space to avoid allocating under the overlay lock
     pl_overlay_part overlayParts[Overlay::OverlayMax] = {};
+    pl_overlay_part menuParts[2] = {};
     std::vector<pl_tex> texturesToDestroy;
     std::vector<pl_overlay> overlays;
     texturesToDestroy.reserve(Overlay::OverlayMax);
@@ -1058,6 +1059,7 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
 
             // Copy the overlay fields from the staging area
             m_Overlays[i].overlay = m_Overlays[i].stagingOverlay;
+            m_Overlays[i].slideTop = m_Overlays[i].stagingSlideTop;
 
             // We now own the staging overlay
             m_Overlays[i].hasStagingOverlay = false;
@@ -1096,6 +1098,32 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
 
             m_Overlays[i].overlay.parts = &overlayParts[i];
             m_Overlays[i].overlay.num_parts = 1;
+
+            if (i == Overlay::OverlayStreamMenu && m_Overlays[i].slideTop < m_Overlays[i].overlay.tex->params.h) {
+                // The rows from slideTop on are only drawn as far as they are in the window
+                const int slidingRows = m_Overlays[i].overlay.tex->params.h - m_Overlays[i].slideTop;
+                const int visibleRows = Session::get()->getOverlayManager().slide().visibleRows(slidingRows);
+
+                int parts = 0;
+                if (m_Overlays[i].slideTop > 0) {
+                    menuParts[parts] = overlayParts[i];
+                    menuParts[parts].src.y1 = m_Overlays[i].slideTop;
+                    menuParts[parts].dst.y1 = overlayParts[i].dst.y0 + m_Overlays[i].slideTop;
+                    parts++;
+                }
+                if (visibleRows > 0) {
+                    menuParts[parts] = overlayParts[i];
+                    menuParts[parts].src.y0 = m_Overlays[i].slideTop;
+                    menuParts[parts].src.y1 = m_Overlays[i].slideTop + visibleRows;
+                    menuParts[parts].dst.y0 = overlayParts[i].dst.y1 - visibleRows;
+                    parts++;
+                }
+                if (parts == 0) {
+                    continue;
+                }
+                m_Overlays[i].overlay.parts = menuParts;
+                m_Overlays[i].overlay.num_parts = parts;
+            }
 
             overlays.push_back(m_Overlays[i].overlay);
         }
@@ -1333,6 +1361,8 @@ void PlVkRenderer::notifyOverlayUpdated(Overlay::OverlayType type)
     if (!createOverlay(&m_Overlays[type].stagingOverlay, newSurface)) {
         return;
     }
+
+    m_Overlays[type].stagingSlideTop = Session::get()->getOverlayManager().getOverlaySlideTop(type);
 
     // Make this staging overlay visible to the render thread
     SDL_AtomicLock(&m_OverlayLock);
