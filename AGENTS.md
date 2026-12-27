@@ -57,6 +57,7 @@ QT_QUICK_BACKEND=software timeout 10s xvfb-run -a ./app/moonlight   # exit 124 =
 - `frameanimationdriver.*` keeps animations in step with the display on the basic render loop.
 - `NavigableToolButton`, `NavigableItemDelegate`, `CenteredGridView`, and `AutoResizingComboBox` are unused. They stay so upstream changes to them still merge.
 - `Motion.qml` holds the duration and curve of every animation, and the style of the larger ones. Don't write durations or easings anywhere else. In dev builds, `Ctrl+Shift+M` opens a panel (`MotionPanel.qml`) that changes them live. `motionstore.*` saves the changes and passes them to the C++ animations.
+- Animate which option is chosen or how far something is open, never a position or size in pixels. Those also change when the window is resized, and the animation would then trail behind.
 - Curves are Bezier splines from `easings.js`. Keep them at 10 segments or fewer: Qt overflows a buffer above that.
 - New texts are English until they are translated. Translations of our own texts go in `app/languages/console_<language>.ts`, not in upstream's `qml_*.ts`. Run `lrelease` on the file and commit the `.qm` too.
 

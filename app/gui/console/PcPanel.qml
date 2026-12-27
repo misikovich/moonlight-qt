@@ -36,17 +36,21 @@ Popup {
 
     x: anchored ? 48 * Theme.u : (parent.width - width) / 2
     y: anchored ? 22 * Theme.u : (parent.height - height) / 2
-    width: page === "list" ? listWidth : pageWidth
-    height: Math.min(parent.height - 44 * Theme.u,
-                     page === "list" ? listPage.fullHeight : page === "add" ? addPage.implicitHeight : pinPage.implicitHeight)
+
+    // In design units, so that resizing the window doesn't start the animations
+    property real designWidth: page === "list" ? 340 : 440
+    property real designHeight: (page === "list" ? listPage.fullHeight : page === "add" ? addPage.implicitHeight : pinPage.implicitHeight) / Theme.u
+
+    width: designWidth * Theme.u
+    height: Math.min(parent.height - 44 * Theme.u, designHeight * Theme.u)
     padding: 0
     modal: true
     focus: true
     closePolicy: Popup.CloseOnPressOutside
     transformOrigin: anchored ? Popup.TopLeft : Popup.Center
 
-    Behavior on width { enabled: panel.opened; NumberAnimation { duration: Motion.ms.panelSize; easing.bezierCurve: Motion.curve.panelSize } }
-    Behavior on height { enabled: panel.opened; NumberAnimation { duration: Motion.ms.panelSize; easing.bezierCurve: Motion.curve.panelSize } }
+    Behavior on designWidth { enabled: panel.opened; NumberAnimation { duration: Motion.ms.panelSize; easing.bezierCurve: Motion.curve.panelSize } }
+    Behavior on designHeight { enabled: panel.opened; NumberAnimation { duration: Motion.ms.panelSize; easing.bezierCurve: Motion.curve.panelSize } }
 
     enter: Transition {
         NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.ms.panelFadeIn; easing.bezierCurve: Motion.curve.panelFadeIn }
@@ -270,12 +274,13 @@ Popup {
             height: parent.height
             contentHeight: fullHeight
             boundsBehavior: Flickable.StopAtBounds
-            x: shown ? 0 : -50 * Theme.u
+            property real slide: shown ? 0 : -50
+            x: slide * Theme.u
             opacity: shown ? 1 : 0
             visible: shown || opacity > 0
             enabled: shown
             Behavior on opacity { NumberAnimation { duration: Motion.ms.panelListFade; easing.bezierCurve: Motion.curve.panelListFade } }
-            Behavior on x { NumberAnimation { duration: Motion.ms.panelPage; easing.bezierCurve: Motion.curve.panelPage } }
+            Behavior on slide { NumberAnimation { duration: Motion.ms.panelPage; easing.bezierCurve: Motion.curve.panelPage } }
 
             Column {
                 id: listColumn
@@ -333,7 +338,8 @@ Popup {
             id: addPage
             readonly property bool shown: panel.page === "add"
 
-            x: (shown ? 22 : panel.page === "pin" ? -28 : 72) * Theme.u
+            property real slide: shown ? 22 : panel.page === "pin" ? -28 : 72
+            x: slide * Theme.u
             width: panel.pageWidth - 44 * Theme.u
             topPadding: 18 * Theme.u
             bottomPadding: 22 * Theme.u
@@ -341,7 +347,7 @@ Popup {
             visible: shown || opacity > 0
             enabled: shown
             Behavior on opacity { NumberAnimation { duration: Motion.ms.panelPageFade; easing.bezierCurve: Motion.curve.panelPageFade } }
-            Behavior on x { NumberAnimation { duration: Motion.ms.panelPage; easing.bezierCurve: Motion.curve.panelPage } }
+            Behavior on slide { NumberAnimation { duration: Motion.ms.panelPage; easing.bezierCurve: Motion.curve.panelPage } }
 
             PanelTitle {
                 text: qsTr("Add a PC")
@@ -527,7 +533,8 @@ Popup {
             id: pinPage
             readonly property bool shown: panel.page === "pin"
 
-            x: (shown ? 22 : 72) * Theme.u
+            property real slide: shown ? 22 : 72
+            x: slide * Theme.u
             width: panel.pageWidth - 44 * Theme.u
             topPadding: 18 * Theme.u
             bottomPadding: 22 * Theme.u
@@ -535,7 +542,7 @@ Popup {
             visible: shown || opacity > 0
             enabled: shown
             Behavior on opacity { NumberAnimation { duration: Motion.ms.panelPageFade; easing.bezierCurve: Motion.curve.panelPageFade } }
-            Behavior on x { NumberAnimation { duration: Motion.ms.panelPage; easing.bezierCurve: Motion.curve.panelPage } }
+            Behavior on slide { NumberAnimation { duration: Motion.ms.panelPage; easing.bezierCurve: Motion.curve.panelPage } }
 
             PanelTitle {
                 text: qsTr("Pair with %1").arg(panel.pairName)

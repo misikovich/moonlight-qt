@@ -192,7 +192,7 @@ FocusScope {
         }
     }
 
-    function revealRow(row) {
+    function revealRow(row, immediate) {
         // Wait for rows that change their height
         if (row && pageLoader.item) {
             var y = row.mapToItem(pageLoader.item, 0, 0).y
@@ -207,7 +207,10 @@ FocusScope {
             }
             scrollAnimation.stop()
             scrollAnimation.to = Math.max(0, Math.min(target, Math.max(0, scroller.contentHeight - scroller.height)))
-            if (Math.abs(scrollAnimation.to - scroller.contentY) > 1) {
+            if (immediate) {
+                scroller.contentY = scrollAnimation.to
+            }
+            else if (Math.abs(scrollAnimation.to - scroller.contentY) > 1) {
                 scrollAnimation.start()
             }
         }
@@ -285,12 +288,13 @@ FocusScope {
             readonly property real pitch: 56 * Theme.u
 
             Rectangle {
-                y: settingsPage.category * navigationArea.pitch
+                property real position: settingsPage.category
+                y: position * navigationArea.pitch
                 width: parent.width
                 height: 50 * Theme.u
                 radius: 16 * Theme.u
                 color: "#ffffff"
-                Behavior on y { NumberAnimation { duration: Motion.ms.categoryMark; easing.bezierCurve: Motion.curve.categoryMark } }
+                Behavior on position { NumberAnimation { duration: Motion.ms.categoryMark; easing.bezierCurve: Motion.curve.categoryMark } }
             }
 
             Repeater {
@@ -391,8 +395,23 @@ FocusScope {
             boundsBehavior: Flickable.DragOverBounds
             clip: true
 
-            // Room for the rows that are still unfolding
-            onContentHeightChanged: if (settingsPage.helpRow && settingsPage.helpRow.open) settingsPage.revealRow(settingsPage.helpRow)
+            // Scale of the rows when they were last arranged
+            property real arrangedScale: 1
+
+            onContentHeightChanged: {
+                // Keep the same rows in view when the window is resized
+                var resized = arrangedScale !== Theme.u
+                if (resized) {
+                    scrollAnimation.stop()
+                    contentY = Math.max(0, Math.min(contentY * Theme.u / arrangedScale, contentHeight - height))
+                    arrangedScale = Theme.u
+                }
+
+                // Room for the rows that are still unfolding
+                if (settingsPage.helpRow && settingsPage.helpRow.open) {
+                    settingsPage.revealRow(settingsPage.helpRow, resized)
+                }
+            }
 
             NumberAnimation {
                 id: scrollAnimation

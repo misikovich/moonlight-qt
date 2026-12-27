@@ -17,13 +17,17 @@ Rectangle {
     Rectangle {
         readonly property real gap: 3 * Theme.u
 
+        // The animations change these from 0 to 1, so that resizing the window doesn't start them
+        property real side: toggle.checked ? 1 : 0
+        property real stretch: toggle.pressed ? 1 : 0
+
         y: gap
-        x: toggle.checked ? toggle.width - width - gap : gap
-        width: toggle.pressed ? height * 1.22 : height
+        x: gap + side * (toggle.width - width - 2 * gap)
+        width: height * (1 + 0.22 * stretch)
         height: toggle.height - 2 * gap
         radius: height / 2
         color: "#ffffff"
-        Behavior on x { NumberAnimation { duration: Motion.ms.toggle; easing.bezierCurve: Motion.curve.toggle } }
-        Behavior on width { NumberAnimation { duration: Motion.ms.toggleStretch; easing.bezierCurve: Motion.curve.toggleStretch } }
+        Behavior on side { NumberAnimation { duration: Motion.ms.toggle; easing.bezierCurve: Motion.curve.toggle } }
+        Behavior on stretch { NumberAnimation { duration: Motion.ms.toggleStretch; easing.bezierCurve: Motion.curve.toggleStretch } }
     }
 }

@@ -30,10 +30,14 @@ SettingRow {
         return -1
     }
 
-    height: baseHeight + (!open ? 0 : grid ? gridView.height + 14 * Theme.u : segments.height + 14 * Theme.u)
+    // How far it is unfolded, from 0 to 1. The animation can't set the height itself,
+    // because resizing the window would then start it.
+    property real unfolded: open ? 1 : 0
+
+    height: baseHeight + unfolded * ((grid ? gridView.height : segments.height) + 14 * Theme.u)
     clip: true
     labelRoom: width * 0.36
-    Behavior on height { NumberAnimation { duration: Motion.ms.expand; easing.bezierCurve: Motion.curve.expand } }
+    Behavior on unfolded { NumberAnimation { duration: Motion.ms.expand; easing.bezierCurve: Motion.curve.expand } }
 
     onValueIndexChanged: cursor = valueIndex
     onOpenChanged: cursor = valueIndex
