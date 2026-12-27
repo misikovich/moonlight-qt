@@ -2,6 +2,7 @@
 #include "settings/streamingpreferences.h"
 #include "gui/motionstore.h"
 #include "streaming/streamutils.h"
+#include "streaming/input/inputdelay.h"
 #include "backend/richpresencemanager.h"
 
 #include <Limelight.h>
@@ -2662,6 +2663,7 @@ void Session::exec()
 
     // Hijack this thread to be the SDL main thread. We have to do this
     // because we want to suspend all Qt processing until the stream is over.
+    InputDelay::start();
     SDL_Event event;
     for (;;) {
         const int maxWaitMs = tickAnimations() ? 4 : 1000;
@@ -2699,6 +2701,8 @@ void Session::exec()
             continue;
         }
 #endif
+        InputDelay::handled(event);
+
         // Input goes to the stream menu while it is open
         if (m_StreamMenu.isOpen() && handleStreamMenuEvent(event)) {
             continue;
@@ -3062,6 +3066,8 @@ void Session::exec()
     }
 
 DispatchDeferredCleanup:
+    InputDelay::stop();
+
     // Switch back to synchronous logging mode
     StreamUtils::exitAsyncLoggingMode();
 

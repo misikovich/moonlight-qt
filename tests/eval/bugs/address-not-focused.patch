@@ -1,0 +1,11 @@
+--- a/app/gui/console/PcPanel.qml
++++ b/app/gui/console/PcPanel.qml
+@@ -338,7 +338,7 @@
+             topPadding: 18 * Theme.u
+             bottomPadding: 22 * Theme.u
+             opacity: shown ? 1 : 0
+-            visible: shown || opacity > 0
++            visible: opacity > 0
+             enabled: shown
+             Behavior on opacity { NumberAnimation { duration: Motion.ms.panelPageFade; easing.bezierCurve: Motion.curve.panelPageFade } }
+             Behavior on x { NumberAnimation { duration: Motion.ms.panelPage; easing.bezierCurve: Motion.curve.panelPage } }

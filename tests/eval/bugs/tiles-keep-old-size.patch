@@ -1,0 +1,15 @@
+--- a/app/gui/AppView.qml
++++ b/app/gui/AppView.qml
+@@ -330,6 +330,12 @@
+             width: shelf.tile
+             height: shelf.tile
+ 
++            // Keep the size that the cover was loaded for
++            Component.onCompleted: {
++                width = shelf.tile
++                height = shelf.tile
++            }
++
+             // Dim the app if it's hidden
+             opacity: hidden ? 0.4 : 1
+             Behavior on opacity { NumberAnimation { duration: Motion.ms.coverFade; easing.bezierCurve: Motion.curve.coverFade } }

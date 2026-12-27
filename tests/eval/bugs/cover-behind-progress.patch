@@ -1,0 +1,23 @@
+--- a/app/gui/AppView.qml
++++ b/app/gui/AppView.qml
+@@ -38,9 +38,7 @@
+     }
+ 
+     function updateBackdrop() {
+-        if (StackView.status === StackView.Active || StackView.status === StackView.Activating) {
+-            backdrop.show(current && !current.placeholder ? current.art : "", false)
+-        }
++        backdrop.show(current && !current.placeholder ? current.art : "", false)
+     }
+ 
+     onCurrentChanged: updateBackdrop()
+--- a/app/gui/StreamSegue.qml
++++ b/app/gui/StreamSegue.qml
+@@ -154,7 +154,6 @@
+     // moving anymore when we start loading
+     StackView.onActivating: {
+         toolBar.visible = false
+-        backdrop.show("", false)
+     }
+ 
+     StackView.onActivated: {

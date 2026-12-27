@@ -1,6 +1,7 @@
 #pragma once
 
 #include "renderer.h"
+#include "plvk_latency.h"
 
 #ifdef Q_OS_WIN32
 #define VK_USE_PLATFORM_WIN32_KHR
@@ -59,6 +60,7 @@ public:
     virtual int getDecoderCapabilities() override;
     virtual bool isFrameRedrawSupported() override { return true; }
     virtual bool supportsOverlaySlide() override { return true; }
+    virtual std::shared_ptr<Latency::FrameTracker> getFrameTracker() override { return m_Latency.getFrameTracker(); }
     virtual bool isPixelFormatSupported(int videoFormat, enum AVPixelFormat pixelFormat) override;
     virtual AVPixelFormat getPreferredPixelFormat(int videoFormat) override;
 
@@ -98,6 +100,8 @@ private:
 
     // SDL state
     SDL_Window* m_Window = nullptr;
+
+    PlVkLatency m_Latency;
 
     // Stream state
     int m_MaxRenderFps;

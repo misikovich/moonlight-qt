@@ -2,6 +2,7 @@
 // libavutil both defining AVMediaType
 #define AVMediaType AVMediaType_FFmpeg
 #include "vt.h"
+#include "vt_latency.h"
 #include "pacer/pacer.h"
 #undef AVMediaType
 
@@ -82,6 +83,7 @@ public:
           m_DrawnMenuRows(0),
           m_FrameLock(SDL_CreateMutex()),
           m_FrameReady(SDL_CreateCond()),
+          m_FrameTracker(std::make_shared<Latency::FrameTracker>()),
           m_TextureCache(nullptr),
           m_CscParamsBuffer(nullptr),
           m_VideoVertexBuffer(nullptr),
@@ -627,6 +629,7 @@ public:
     // Caller frees frame after we return, and calls waitForLastRender() before the next frame
     virtual void renderFrameIntoDrawable(AVFrame* frame, id<CAMetalDrawable> drawable, CFTimeInterval presentTime = 0)
     { @autoreleasepool {
+        const auto trackedFrame = m_FrameTracker->startDrawing(frame->pkt_dts, CACurrentMediaTime());
         std::array<CVMetalTextureRef, MAX_VIDEO_PLANES> cvMetalTextures;
         std::array<id<MTLTexture>, MAX_VIDEO_PLANES> swTextures = {};
         size_t planes = getFramePlaneCount(frame);
@@ -740,6 +743,7 @@ public:
         [renderEncoder endEncoding];
 
         // Flip to the newly rendered buffer
+        trackPresentation(m_FrameTracker, trackedFrame, commandBuffer, drawable);
         [commandBuffer presentDrawable:drawable];
         [commandBuffer commit];
         m_LastCommandBuffer = [commandBuffer retain];
@@ -775,6 +779,8 @@ public:
         // Start the display link if necessary
         startDisplayLink();
 
+        m_FrameTracker->handedOver(frame->pkt_dts, LiGetMicroseconds(), CACurrentMediaTime(), hasDisplayLink());
+
         if (hasDisplayLink()) {
             // Reference the buffers in a new AVFrame
             // NB: The caller keeps its reference, so it can render this frame again
@@ -795,6 +801,9 @@ public:
             SDL_UnlockMutex(m_FrameLock);
             SDL_CondSignal(m_FrameReady);
 
+            if (oldFrame != nullptr) {
+                m_FrameTracker->replaced(oldFrame->pkt_dts);
+            }
             av_frame_free(&oldFrame);
         }
         else {
@@ -1192,6 +1201,11 @@ public:
         return !hasDisplayLink();
     }
 
+    std::shared_ptr<Latency::FrameTracker> getFrameTracker() override
+    {
+        return m_FrameTracker;
+    }
+
     bool supportsOverlaySlide() override
     {
         return true;
@@ -1303,6 +1317,7 @@ private:
     int m_DrawnMenuRows;
     SDL_mutex* m_FrameLock;
     SDL_cond* m_FrameReady;
+    std::shared_ptr<Latency::FrameTracker> m_FrameTracker;
     CVMetalTextureCacheRef m_TextureCache;
     id<MTLBuffer> m_CscParamsBuffer;
     id<MTLBuffer> m_VideoVertexBuffer;

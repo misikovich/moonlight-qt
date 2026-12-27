@@ -1,0 +1,18 @@
+--- a/app/streaming/streammenu.cpp
++++ b/app/streaming/streammenu.cpp
+@@ -922,6 +922,7 @@
+         if (m_LastMouseUp != 0 && event.button.timestamp - m_LastMouseUp < 10) {
+             return Action::None;
+         }
++        m_LastMouseUp = event.button.timestamp;
+ 
+         if (event.button.button == SDL_BUTTON_RIGHT) {
+             return navigate(NavBack);
+@@ -990,7 +991,6 @@
+     }
+ 
+     case SDL_MOUSEBUTTONUP:
+-        m_LastMouseUp = event.button.timestamp;
+         m_DraggingVolume = false;
+         return Action::None;
+ 

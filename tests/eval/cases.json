@@ -1,0 +1,278 @@
+{
+  "cases": [
+    {
+      "id": "saved-pc-looks-new",
+      "kind": "upstream merge",
+      "bug": "A paired PC with a CA-trusted identity looked new until it answered.",
+      "fixed": "482a5d38",
+      "test": "savedPcIsKnown",
+      "because": "knownCount"
+    },
+    {
+      "id": "page-flashes",
+      "kind": "motion",
+      "bug": "A new page was drawn for two frames before it faded in.",
+      "fixed": "dcbc512c",
+      "test": "pagesFadeInFromNothing",
+      "because": "page()->opacity()"
+    },
+    {
+      "id": "cover-behind-progress",
+      "kind": "state",
+      "bug": "The cover of the last selected game stayed behind the connection progress.",
+      "fixed": "dcbc512c",
+      "test": "connectingPageHasNoCover",
+      "because": "art()"
+    },
+    {
+      "id": "backdrop-restarts",
+      "kind": "motion",
+      "bug": "Changing the selection quickly restarted the background fade.",
+      "fixed": "dcbc512c",
+      "test": "backdropKeepsGoing",
+      "because": "backdrop.opacity()"
+    },
+    {
+      "id": "tiles-leave-ring",
+      "kind": "layout",
+      "bug": "Resizing the window moved the game tiles away from their ring.",
+      "fixed": "dcbc512c",
+      "test": "tilesStayInPlaceWhenResized",
+      "because": "Moved by the new size"
+    },
+    {
+      "id": "cards-leave-ring",
+      "kind": "layout",
+      "bug": "Resizing the window moved the PC cards away from their ring.",
+      "fixed": "dcbc512c",
+      "test": "cardsStayInPlaceWhenResized",
+      "because": "Moved by"
+    },
+    {
+      "id": "options-cut-off",
+      "kind": "layout",
+      "bug": "Two resolutions looked the same because their labels were cut off.",
+      "fixed": "dcbc512c",
+      "test": "optionsAreReadable",
+      "because": "Cut off: Native"
+    },
+    {
+      "id": "menu-unscaled-at-4k",
+      "kind": "layout",
+      "bug": "Menus kept the paddings and switches of a small window at 4K.",
+      "fixed": "dcbc512c",
+      "test": "menusScaleWithTheWindow",
+      "because": "large[i]"
+    },
+    {
+      "id": "address-not-focused",
+      "kind": "state",
+      "bug": "Typing did nothing on the page for adding a PC.",
+      "fixed": "dcbc512c",
+      "test": "addressCanBeTypedRightAway",
+      "because": "property(\"text\")"
+    },
+    {
+      "id": "added-pc-refused",
+      "kind": "state",
+      "bug": "A PC that was just added was refused as already in the list.",
+      "fixed": "dcbc512c",
+      "test": "addedPcContinuesToPairing",
+      "because": "property(\"page\")"
+    },
+    {
+      "id": "pairing-error-half-faded",
+      "kind": "motion",
+      "bug": "The error of a failed pairing stayed half faded.",
+      "fixed": "dcbc512c",
+      "test": "addedPcContinuesToPairing",
+      "because": "status->opacity()"
+    },
+    {
+      "id": "highlight-jumps",
+      "kind": "motion",
+      "bug": "The first step of the Quick Menu highlight after a pause was too large.",
+      "fixed": "dcbc512c",
+      "test": "highlightStartsSlowlyAfterPause",
+      "because": "covered <"
+    },
+    {
+      "id": "click-counts-twice",
+      "kind": "input",
+      "bug": "Short clicks counted twice in the Quick Menu on X11.",
+      "fixed": "dcbc512c",
+      "test": "shortClickCountsOnce",
+      "because": "getSelectedSettings().fps"
+    },
+    {
+      "id": "slide-uploads-each-step",
+      "kind": "performance",
+      "bug": "The Quick Menu uploaded a new picture for each step of its slide.",
+      "fixed": "915b3c11",
+      "test": "slideUploadsOnce",
+      "because": "renderer.uploads"
+    },
+    {
+      "id": "menu-waits-for-video",
+      "kind": "performance",
+      "bug": "The Quick Menu only moved when a new video frame arrived.",
+      "fixed": "dcbc512c",
+      "test": "menuMovesWithoutNewFrames",
+      "because": "redraws() > before"
+    },
+    {
+      "id": "fast-stream-shows-old-frames",
+      "kind": "performance",
+      "bug": "A stream faster than the display lost its latest frame.",
+      "fixed": "d0aa04a8",
+      "test": "fastStreamShowsLatestFrame",
+      "platforms": [
+        "Darwin"
+      ],
+      "because": "renderer.drawn()"
+    },
+    {
+      "id": "text-not-translated",
+      "kind": "translation",
+      "bug": "New texts were only in English.",
+      "fixed": "dcbc512c",
+      "test": "translations",
+      "because": "Hide This Game"
+    },
+    {
+      "id": "added-pc-not-awaited",
+      "kind": "state",
+      "bug": "The page for adding a PC gives up before the list has heard about the new PC.",
+      "variant_of": "added-pc-refused",
+      "test": "addedPcContinuesToPairing",
+      "because": "property(\"page\")"
+    },
+    {
+      "id": "backdrop-dims-while-changing",
+      "kind": "motion",
+      "bug": "The background gets darker each time its colors change.",
+      "variant_of": "backdrop-restarts",
+      "test": "backdropKeepsGoing",
+      "because": "backdrop.opacity()"
+    },
+    {
+      "id": "backdrop-colors-jump",
+      "kind": "motion",
+      "bug": "The background jumps to the colors of the next cover if it was still changing.",
+      "variant_of": "backdrop-restarts",
+      "test": "backdropKeepsGoing",
+      "because": "The colors jumped"
+    },
+    {
+      "id": "held-click-counts-twice",
+      "kind": "input",
+      "bug": "A click counts twice if the button was held for longer than a moment.",
+      "variant_of": "click-counts-twice",
+      "test": "shortClickCountsOnce",
+      "because": "getSelectedSettings().fps"
+    },
+    {
+      "id": "settled-cover-behind-progress",
+      "kind": "state",
+      "bug": "The cover only stays behind the connection progress if the background was at rest.",
+      "variant_of": "cover-behind-progress",
+      "test": "connectingPageHasNoCover",
+      "because": "backdrop->opacity()"
+    },
+    {
+      "id": "own-cover-behind-progress",
+      "kind": "state",
+      "bug": "The connection page shows the cover of its own game.",
+      "variant_of": "cover-behind-progress",
+      "test": "connectingPageHasNoCover",
+      "because": "art()"
+    },
+    {
+      "id": "switch-unscaled-at-4k",
+      "kind": "layout",
+      "bug": "Switches in menus are drawn small at 4K although their size is right.",
+      "variant_of": "menu-unscaled-at-4k",
+      "test": "menusScaleWithTheWindow",
+      "because": "large[i]"
+    },
+    {
+      "id": "menu-changes-wait-for-video",
+      "kind": "performance",
+      "bug": "The Quick Menu slides smoothly, but its other changes wait for a new video frame.",
+      "variant_of": "menu-waits-for-video",
+      "test": "menuMovesWithoutNewFrames",
+      "because": "redraws() > before"
+    },
+    {
+      "id": "tiles-keep-old-size",
+      "kind": "layout",
+      "bug": "The game tiles keep their old size when the window is resized.",
+      "variant_of": "tiles-leave-ring",
+      "test": "tilesStayInPlaceWhenResized",
+      "because": "Kept the old size"
+    },
+    {
+      "id": "dmg-signed-with-personal-certificate",
+      "kind": "release",
+      "bug": "Unsigned disk images were signed with whatever certificate the keychain had, which names its owner.",
+      "test": "signatures",
+      "because": "--no-code-sign"
+    }
+  ],
+  "gaps": [
+    {
+      "id": "gui-display-mode-not-live",
+      "kind": "open bug",
+      "bug": "Changing the GUI display mode in Settings does nothing until a restart.",
+      "why": "Fixed in pull request 10. Add a case when it is merged."
+    },
+    {
+      "id": "pacer-crash-at-1-fps",
+      "kind": "open bug",
+      "bug": "Pacer removes an entry from an empty history when half of the frame rate rounds down to 0.",
+      "why": "Not fixed. The test would crash on the current code."
+    },
+    {
+      "id": "host-without-address-asserts",
+      "kind": "build",
+      "bug": "Debug builds abort when they ask a saved PC without an address for a cover.",
+      "why": "Assertions are off in the test build."
+    },
+    {
+      "id": "macos-shortcut-key",
+      "kind": "build",
+      "bug": "The motion panel shortcut did nothing on macOS.",
+      "why": "The panel is only in dev builds."
+    },
+    {
+      "id": "fullscreen-space-race",
+      "kind": "real display",
+      "bug": "Starting a fullscreen stream from a fullscreen window ended windowed on macOS.",
+      "why": "Needs the macOS window server."
+    },
+    {
+      "id": "window-swap-flash",
+      "kind": "real display",
+      "bug": "The window changed size or showed its border when a stream started.",
+      "why": "Needs a window server and a stream."
+    },
+    {
+      "id": "tearing",
+      "kind": "real display",
+      "bug": "A 120 FPS stream tore on a 60 Hz display.",
+      "why": "Needs the times when frames reach the display."
+    },
+    {
+      "id": "input-latency",
+      "kind": "real display",
+      "bug": "Waiting for the display delayed input on macOS.",
+      "why": "Needs a real display and input device."
+    },
+    {
+      "id": "renderer-mismatch",
+      "kind": "real host",
+      "bug": "A fix or measurement used Metal while Automatic picks Vulkan.",
+      "why": "Check the renderer in the log of every stream test."
+    }
+  ]
+}

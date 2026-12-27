@@ -1,0 +1,52 @@
+name: Desktop toolchain
+description: Install Qt and Moonlight dependencies for Windows and macOS
+inputs:
+  arch:
+    description: Windows target architecture
+    default: x64
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v6
+      id: libs
+      with:
+        path: libs
+        key: prebuilts-${{ runner.os }}-${{ hashFiles('setup-deps.ps1', 'setup-deps.py') }}
+
+    - if: runner.os == 'Windows' && steps.libs.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: ./setup-deps.ps1
+    - if: runner.os == 'macOS' && steps.libs.outputs.cache-hit != 'true'
+      shell: bash
+      run: python3 setup-deps.py
+
+    # The ARM cross compiler also needs the x64 host tools.
+    - uses: jurplel/install-qt-action@v4
+      with:
+        cache: true
+        version: ${{ runner.os == 'Windows' && '6.12.1' || '6.11.3' }}
+        set-env: ${{ runner.os != 'Windows' }}
+        aqtsource: git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e
+
+    - if: runner.os == 'Windows' && inputs.arch == 'arm64'
+      uses: jurplel/install-qt-action@v4
+      with:
+        cache: true
+        set-env: false
+        arch: win64_msvc2022_arm64_cross_compiled
+        version: 6.12.1
+
+    - name: Install standalone jom and select Windows Qt
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        QT_ARCH: ${{ inputs.arch == 'arm64' && 'arm64' || '64' }}
+      run: |
+        $zip = "$env:RUNNER_TEMP/jom.zip"
+        Invoke-WebRequest https://download.qt.io/official_releases/jom/jom_1_1_7.zip -OutFile $zip
+        if ((Get-FileHash $zip).Hash -ne '4c8af345586a9a08fbfd2f613fcac748226d91a75627aa3581b297dd513046fe') {
+          throw 'Unexpected jom archive'
+        }
+        Expand-Archive $zip "$env:RUNNER_TEMP/jom"
+        "$env:RUNNER_TEMP/jom" >> $env:GITHUB_PATH
+        "$env:RUNNER_WORKSPACE\Qt\6.12.1\msvc2022_$env:QT_ARCH\bin" >> $env:GITHUB_PATH
