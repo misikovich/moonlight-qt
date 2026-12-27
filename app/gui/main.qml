@@ -45,8 +45,8 @@ ApplicationWindow {
         }
     }
 
-    Component.onCompleted: {
-        // Show the window according to the user's preferences
+    // Shows the window according to the user's preferences
+    function applyDisplayMode() {
         if (SystemProperties.hasDesktopEnvironment) {
             if (StreamingPreferences.uiDisplayMode == StreamingPreferences.UI_MAXIMIZED) {
                 window.showMaximized()
@@ -55,11 +55,16 @@ ApplicationWindow {
                 window.showFullScreen()
             }
             else {
-                window.show()
+                window.showNormal()
             }
         } else {
             window.showFullScreen()
         }
+    }
+
+    Component.onCompleted: {
+        applyDisplayMode()
+        StreamingPreferences.uiDisplayModeChanged.connect(applyDisplayMode)
 
         if (isGuiLaunch) {
             // Display any modal dialogs for configuration warnings
