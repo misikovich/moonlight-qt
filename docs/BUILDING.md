@@ -56,7 +56,7 @@ for different architectures, which handle building deps and extra linking for yo
 3. Open the project in Qt Creator or build from qmake on the command line.
     * To build a binary for use on non-development machines, use the scripts in the `scripts` folder.
         * For Windows builds, use `scripts\build-arch.bat` and `scripts\generate-bundle.bat`. Execute these scripts from the root of the repository within a Qt command prompt. Ensure  7-Zip binary directory is on your `%PATH%`.
-        * For macOS builds, use `scripts/generate-dmg.sh`. Execute this script from the root of the repository and ensure Qt's `bin` folder is in your `$PATH`.
+        * For macOS, run `scripts/generate-dmg.sh Release arm64` for Apple Silicon or `scripts/generate-dmg.sh Release x86_64` for Intel from the repository root with Qt’s `bin` on `$PATH`. Omitting the architecture builds for the host. Each DMG and its symbols go into `build/installer-Release-<arch>/`.
         * For Steam Link builds, run `scripts/build-steamlink-app.sh` from the root of the repository.
     * To build from the command line for development use on macOS or Linux, run `qmake6 moonlight-qt.pro` then `make debug` or `make release`.
         * The final binary will be placed in `app/moonlight`.

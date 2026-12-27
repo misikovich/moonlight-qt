@@ -80,6 +80,10 @@ jobs:
         run: scripts\generate-bundle.bat Release
 
   macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, arm64]
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
@@ -88,26 +92,24 @@ jobs:
       - uses: ./.github/actions/desktop
       - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
-          key: universal-macos-26-intel
+          key: release-macos-26-intel-${{ matrix.arch }}
           # Homebrew builds ccache dependencies from source on Intel Macs.
           install: binary
           max-size: 750M
       - name: Install create-dmg
         run: npm install --global create-dmg
-      - name: Build universal DMG
+      - name: Build ${{ matrix.arch }} DMG
         env:
           ML_COMPILER_CACHE: ccache
-        run: bash scripts/generate-dmg.sh Release --deps-ready
-      - name: Verify both architectures in the packaged app
-        run: lipo build/build-Release/app/Moonlight.app/Contents/MacOS/Moonlight -verify_arch x86_64 arm64
+        run: bash scripts/generate-dmg.sh Release ${{ matrix.arch }} --deps-ready
       - uses: actions/upload-artifact@v7
         with:
-          name: Moonlight-macOS-${{ env.CI_VERSION }}
-          path: build/installer-Release/*.dmg
+          name: Moonlight-macOS-${{ matrix.arch }}-${{ env.CI_VERSION }}
+          path: build/installer-Release-${{ matrix.arch }}/Moonlight-${{ env.CI_VERSION }}-${{ matrix.arch }}.dmg
           compression-level: 0
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          name: zDevDbgSyms-macOS-${{ env.CI_VERSION }}
-          path: build/installer-Release/*.dsym/*
+          name: zDevDbgSyms-macOS-${{ matrix.arch }}-${{ env.CI_VERSION }}
+          path: build/installer-Release-${{ matrix.arch }}/*.dsym/*
           if-no-files-found: error
