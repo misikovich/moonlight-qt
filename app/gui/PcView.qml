@@ -134,18 +134,23 @@ FocusScope {
         readonly property real total: pcView.count * pitch - 48 * Theme.u
         readonly property real room: pcView.width - 144 * Theme.u
 
-        // Center the cards, or keep the selected one in view if there are too many
-        x: total <= room ? (pcView.width - total) / 2
-                         : Math.max(pcView.width - total - 72 * Theme.u,
-                                    Math.min(72 * Theme.u, pcView.width / 2 - (pcView.selectedIndex + 0.5) * pitch))
+        // Center the cards, or keep the selected one in view if there are too many. This is the
+        // distance from the center in design units, so that resizing the window doesn't animate it.
+        property real offset: (total <= room ? -total / 2
+                                             : Math.max(pcView.width / 2 - total - 72 * Theme.u,
+                                                        Math.min(72 * Theme.u - pcView.width / 2,
+                                                                 -(pcView.selectedIndex + 0.5) * pitch))) / Theme.u
+
+        x: pcView.width / 2 + offset * Theme.u
         y: pcView.height * 0.5 - 68 * Theme.u
         width: total
         height: 256 * Theme.u
 
-        Behavior on x { NumberAnimation { duration: Motion.ms.shelfScroll; easing.bezierCurve: Motion.curve.shelfScroll } }
+        Behavior on offset { NumberAnimation { duration: Motion.ms.shelfScroll; easing.bezierCurve: Motion.curve.shelfScroll } }
 
         Rectangle {
-            x: pcView.selectedIndex * shelf.pitch - 10 * Theme.u
+            property real position: pcView.selectedIndex
+            x: position * shelf.pitch - 10 * Theme.u
             y: -10 * Theme.u
             width: 196 * Theme.u
             height: width
@@ -154,7 +159,7 @@ FocusScope {
             border.color: "#ffffff"
             border.width: 3 * Theme.u
             opacity: pcView.StackView.status === StackView.Active ? 1 : 0
-            Behavior on x { NumberAnimation { duration: Motion.ms.ring; easing.bezierCurve: Motion.curve.ring } }
+            Behavior on position { NumberAnimation { duration: Motion.ms.ring; easing.bezierCurve: Motion.curve.ring } }
             Behavior on opacity { NumberAnimation { duration: Motion.ms.ringFade; easing.bezierCurve: Motion.curve.ringFade } }
         }
 
@@ -163,7 +168,8 @@ FocusScope {
             model: pcView.cards
 
             PcCard {
-                x: index * shelf.pitch
+                property real position: index
+                x: position * shelf.pitch
                 order: index
                 name: model.name
                 detail: model.statusUnknown ? qsTr("Looking for it")
@@ -177,12 +183,13 @@ FocusScope {
                 onHovered: pcView.select(index)
                 onClicked: pcView.activate()
                 onOptionsRequested: pcView.options()
-                Behavior on x { NumberAnimation { duration: Motion.ms.shelfScroll; easing.bezierCurve: Motion.curve.shelfScroll } }
+                Behavior on position { NumberAnimation { duration: Motion.ms.shelfScroll; easing.bezierCurve: Motion.curve.shelfScroll } }
             }
         }
 
         PcCard {
-            x: pcView.cards.count * shelf.pitch
+            property real position: pcView.cards.count
+            x: position * shelf.pitch
             order: pcView.cards.count
             name: qsTr("Add a PC")
             icon: "plus"
@@ -190,7 +197,7 @@ FocusScope {
             selected: pcView.selectedIndex === pcView.count - 1
             onHovered: pcView.select(pcView.count - 1)
             onClicked: pcView.activate()
-            Behavior on x { NumberAnimation { duration: Motion.ms.shelfScroll; easing.bezierCurve: Motion.curve.shelfScroll } }
+            Behavior on position { NumberAnimation { duration: Motion.ms.shelfScroll; easing.bezierCurve: Motion.curve.shelfScroll } }
         }
     }
 

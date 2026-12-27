@@ -1,0 +1,22 @@
+--- a/app/gui/AppView.qml
++++ b/app/gui/AppView.qml
+@@ -445,9 +445,7 @@ FocusScope {
+             parent: shelf.contentItem
+             readonly property real gap: 8 * Theme.u
+ 
+-            // Only this is animated, not x, because resizing the window would start that
+-            property real position: shelf.currentIndex
+-            x: shelf.originX + position * (shelf.tile + shelf.spacing) - gap
++            x: shelf.originX + shelf.currentIndex * (shelf.tile + shelf.spacing) - gap
+             y: -gap
+             z: 2
+             width: shelf.tile + 2 * gap
+@@ -457,7 +455,7 @@ FocusScope {
+             border.color: "#ffffff"
+             border.width: 3 * Theme.u
+             opacity: shelf.count > 0 && ringDelay.shown ? 1 : 0
+-            Behavior on position { enabled: ringDelay.shown; NumberAnimation { duration: Motion.ms.ring; easing.bezierCurve: Motion.curve.ring } }
++            Behavior on x { enabled: ringDelay.shown; NumberAnimation { duration: Motion.ms.ring; easing.bezierCurve: Motion.curve.ring } }
+             Behavior on opacity { NumberAnimation { duration: Motion.ms.ringFade; easing.bezierCurve: Motion.curve.ringFade } }
+ 
+             Timer {

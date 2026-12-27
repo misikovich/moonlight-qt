@@ -32,6 +32,7 @@ ci-tests {
     QT += testlib
     DEFINES += MOONLIGHT_CI_TESTS
     SOURCES += ../tests/client.cpp ../tests/regressions.cpp
+    macx:OBJECTIVE_SOURCES += ../tests/macos.mm
 }
 
 TEMPLATE = app
@@ -446,6 +447,7 @@ macx {
     message(VideoToolbox renderer selected)
 
     SOURCES += \
+        streaming/macspaces.mm \
         streaming/video/ffmpeg-renderers/runloopthread.mm \
         streaming/video/ffmpeg-renderers/vt_base.mm \
         streaming/video/ffmpeg-renderers/vt_avsamplelayer.mm \

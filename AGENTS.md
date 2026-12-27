@@ -60,6 +60,7 @@ QT_QUICK_BACKEND=software timeout 10s xvfb-run -a ./app/moonlight   # exit 124 =
 - `frameanimationdriver.*` keeps animations in step with the display on the basic render loop.
 - `NavigableToolButton`, `NavigableItemDelegate`, `CenteredGridView`, and `AutoResizingComboBox` are unused. They stay so upstream changes to them still merge.
 - `Motion.qml` holds the duration and curve of every animation, and the style of the larger ones. Don't write durations or easings anywhere else. In dev builds, `Ctrl+Shift+M` opens a panel (`MotionPanel.qml`) that changes them live. `motionstore.*` saves the changes and passes them to the C++ animations.
+- Animate which option is chosen or how far something is open, never a position or size in pixels. Those also change when the window is resized, and the animation would then trail behind.
 - Curves are Bezier splines from `easings.js`. Keep them at 10 segments or fewer: Qt overflows a buffer above that.
 - New texts are English until they are translated. Translations of our own texts go in `app/languages/console_<language>.ts`, not in upstream's `qml_*.ts`. Run `lrelease` on the file and commit the `.qm` too.
 
@@ -76,4 +77,6 @@ QT_QUICK_BACKEND=software timeout 10s xvfb-run -a ./app/moonlight   # exit 124 =
 - `app/streaming/video/overlayslide.*`: position of the menu while it slides in and out. Renderers that return true from `supportsOverlaySlide()` (Vulkan and Metal) read it each time they draw, so the panel is uploaded once and a late main thread can't make the slide stutter. For the others, the menu uploads a cropped panel for each step.
 - With `CAMetalDisplayLink`, the callback in `vt_metal.mm` draws the last frame again by itself instead of `Pacer::redraw()`. It runs on its own thread (`runloopthread.*`), so that waiting for a frame never delays the input that the main thread sends to the host. The callback must never wait for the main thread or the render thread, because both wait for it when the display link stops.
 - On macOS, the windows of the UI and of a windowed stream fade into each other. See `setCrossfade()` in `session.cpp`.
+- On macOS, the window of a fullscreen stream stays invisible until its first frame, because macOS shows its title bar on the way to fullscreen. Screen recordings don't show that flash. See `hideUntilFirstFrame()` in `macspaces.mm`.
+- On macOS, a fullscreen UI has its own space. `macspaces.mm` waits for the switch back to it before the window of the stream is destroyed, or macOS may show the desktop.
 - Apply affects only the current stream. Save also stores the values as defaults.

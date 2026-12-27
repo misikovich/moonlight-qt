@@ -54,21 +54,24 @@ Rectangle {
 
     Rectangle {
         id: thumb
-        readonly property int index: Math.max(0, segmented.currentIndex)
 
-        x: segmented.cellStart(index)
+        // Moves from option to option. The animation can't set the place and the width
+        // themselves, because resizing the window would then start it.
+        property real position: Math.max(0, segmented.currentIndex)
+        readonly property int index: Math.max(0, Math.min(segmented.cells.length - 2, Math.floor(position)))
+        readonly property real between: position - index
+        readonly property real cell: segmented.cells[index] || 0
+        readonly property real nextCell: segmented.cells[index + 1] || cell
+
+        x: segmented.cellStart(index) + between * cell
         y: segmented.gap
-        width: segmented.cells[index] || 0
+        width: cell + between * (nextCell - cell)
         height: segmented.height - 2 * segmented.gap
         radius: segmented.radius - segmented.gap
         color: Theme.accent
         opacity: segmented.currentIndex >= 0 ? 1 : 0
 
-        Behavior on x {
-            enabled: segmented.visible && segmented.opacity > 0.5
-            NumberAnimation { duration: Motion.ms.segment; easing.bezierCurve: Motion.curve.segment }
-        }
-        Behavior on width {
+        Behavior on position {
             enabled: segmented.visible && segmented.opacity > 0.5
             NumberAnimation { duration: Motion.ms.segment; easing.bezierCurve: Motion.curve.segment }
         }

@@ -71,6 +71,19 @@
 // Hide the UI even if the first frame of the stream takes longer than this
 #define MAX_UI_OVERLAP_MS 3000
 
+#ifdef Q_OS_DARWIN
+// Usually takes about half a second
+#define MAX_SPACE_SWITCH_MS 1500
+
+// The first frame reaches the display a few refreshes after it was rendered
+#define FIRST_FRAME_MARGIN_MS 50
+
+// macspaces.mm
+void waitForSpaceOfWindow(QWindow* window, int timeoutMs);
+void hideUntilFirstFrame(SDL_Window* window);
+void showFirstFrame();
+#endif
+
 #define CONN_TEST_SERVER "qt.conntest.moonlight-stream.org"
 
 CONNECTION_LISTENER_CALLBACKS Session::k_ConnCallbacks = {
@@ -631,6 +644,8 @@ Session::Session(QSharedPointer<NvComputer> computer, NvApp& app, StreamingPrefe
       m_HideQtWindow(false),
       m_UiSwitchTime(0),
       m_CrossfadeWindows(false),
+      m_HiddenUntilFirstFrame(false),
+      m_FirstFrameTime(0),
       m_CrossfadeStartTime(0),
       m_RestoreWindowFrame(false),
       m_StreamMenuRestoreCapture(false),
@@ -686,6 +701,12 @@ bool Session::initialize(QQuickWindow* qtWindow)
             }
         }
 
+        // Without a space of its own, our window can't be shown next to a fullscreen UI. macOS would
+        // go back to the desktop and activate the app that was used there, which covers our window.
+        if (m_QtWindow != nullptr && (m_QtWindow->windowStates() & Qt::WindowFullScreen)) {
+            shouldUseFullScreenSpaces = true;
+        }
+
         // Using modesetting on modern versions of macOS is extremely unreliable
         // and leads to hangs, deadlocks, and other nasty stuff. The only time
         // people seem to use it is to get the full screen on notched Macs,
@@ -697,6 +718,10 @@ bool Session::initialize(QQuickWindow* qtWindow)
         // https://github.com/moonlight-stream/moonlight-qt/issues/1211
         // https://github.com/moonlight-stream/moonlight-qt/issues/1218
         SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, shouldUseFullScreenSpaces ? "1" : "0");
+
+        // By default, SDL3 (via sdl2-compat) shows the menu bar if macOS entered fullscreen by
+        // itself, which also happens when we start in fullscreen. See comments in exec().
+        SDL_SetHint("SDL_VIDEO_MAC_FULLSCREEN_MENU_VISIBILITY", m_IsFullScreen ? "0" : "auto");
     }
 #endif
 
@@ -2347,6 +2372,19 @@ void Session::setCrossfade(double progress)
 void Session::restoreUiAfterStream()
 {
     m_HideQtWindow = false;
+
+#ifdef Q_OS_DARWIN
+    // If the space of the stream goes away first, macOS may go to the desktop instead of the
+    // space of the UI. That happens if SDL entered fullscreen, rather than macOS by itself.
+    if (!m_ShouldExit && m_QtWindow != nullptr && (m_QtWindow->windowStates() & Qt::WindowFullScreen)) {
+        emit streamClosing();
+        if (m_QtWindow->isVisible()) {
+            waitForSpaceOfWindow(m_QtWindow, MAX_SPACE_SWITCH_MS);
+        }
+        return;
+    }
+#endif
+
     if (m_ShouldExit || !canOverlapUi()) {
         return;
     }
@@ -2412,13 +2450,26 @@ bool Session::tickAnimations()
         }
     }
 
+#ifdef Q_OS_DARWIN
+    if (m_HiddenUntilFirstFrame) {
+        const Uint32 now = SDL_GetTicks();
+        if (!frameRendered || m_VideoDecoder == nullptr) {
+            m_FirstFrameTime = now;
+        }
+        if (now - m_FirstFrameTime >= FIRST_FRAME_MARGIN_MS || now - m_UiSwitchTime > MAX_UI_OVERLAP_MS) {
+            m_HiddenUntilFirstFrame = false;
+            showFirstFrame();
+        }
+    }
+#endif
+
     if (m_StreamFade.isActive()) {
-        m_StreamFade.tick(frameRendered);
+        m_StreamFade.tick(frameRendered && !m_HiddenUntilFirstFrame);
     }
     if (m_StreamMenu.needsTick()) {
         m_StreamMenu.tick();
     }
-    return m_HideQtWindow || m_StreamFade.isActive() || m_StreamMenu.needsTick();
+    return m_HideQtWindow || m_HiddenUntilFirstFrame || m_StreamFade.isActive() || m_StreamMenu.needsTick();
 }
 
 void Session::fadeOutStream()
@@ -2498,8 +2549,11 @@ void Session::exec()
     }
 
 #ifdef Q_OS_DARWIN
+    // If the UI is fullscreen, macOS makes our window fullscreen as soon as it is shown.
+    // SDL would leave fullscreen again and fail to re-enter it, because that's not possible
+    // during the transition. Don't show the window until SDL knows that it is fullscreen.
     m_CrossfadeWindows = canOverlapUi();
-    if (m_CrossfadeWindows) {
+    if (m_CrossfadeWindows || m_IsFullScreen) {
         defaultWindowFlags |= SDL_WINDOW_HIDDEN;
     }
 #endif
@@ -2606,6 +2660,12 @@ void Session::exec()
     // Enter full screen if requested
     if (m_IsFullScreen) {
         SDL_SetWindowFullscreen(m_Window, m_FullScreenFlag);
+#ifdef Q_OS_DARWIN
+        m_HiddenUntilFirstFrame = true;
+        m_UiSwitchTime = m_FirstFrameTime = SDL_GetTicks();
+        hideUntilFirstFrame(m_Window);
+        SDL_ShowWindow(m_Window);
+#endif
     }
 
     bool firstDecoder = true;
@@ -3067,6 +3127,13 @@ void Session::exec()
 
 DispatchDeferredCleanup:
     InputDelay::stop();
+
+#ifdef Q_OS_DARWIN
+    if (m_HiddenUntilFirstFrame) {
+        m_HiddenUntilFirstFrame = false;
+        showFirstFrame();
+    }
+#endif
 
     // Switch back to synchronous logging mode
     StreamUtils::exitAsyncLoggingMode();

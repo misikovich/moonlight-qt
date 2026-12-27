@@ -1,0 +1,10 @@
+--- a/app/gui/SettingsView.qml
++++ b/app/gui/SettingsView.qml
+@@ -295,7 +295,6 @@ FocusScope {
+                 height: 50 * Theme.u
+                 radius: 16 * Theme.u
+                 color: "#ffffff"
+-                Behavior on position { NumberAnimation { duration: Motion.ms.categoryMark; easing.bezierCurve: Motion.curve.categoryMark } }
+             }
+ 
+             Repeater {

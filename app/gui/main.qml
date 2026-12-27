@@ -45,8 +45,24 @@ ApplicationWindow {
         }
     }
 
-    Component.onCompleted: {
-        // Show the window according to the user's preferences
+    // Applies the last choice once no other one was made for a second. That also leaves time
+    // for macOS to animate into or out of fullscreen, because Qt loses changes meanwhile.
+    Timer {
+        id: displayModeTimer
+        interval: 1000
+        onTriggered: {
+            if (window.visible) {
+                applyDisplayMode()
+            }
+            else {
+                // Don't show the window on top of a stream
+                restart()
+            }
+        }
+    }
+
+    // Shows the window according to the user's preferences
+    function applyDisplayMode() {
         if (SystemProperties.hasDesktopEnvironment) {
             if (StreamingPreferences.uiDisplayMode == StreamingPreferences.UI_MAXIMIZED) {
                 window.showMaximized()
@@ -55,11 +71,16 @@ ApplicationWindow {
                 window.showFullScreen()
             }
             else {
-                window.show()
+                window.showNormal()
             }
         } else {
             window.showFullScreen()
         }
+    }
+
+    Component.onCompleted: {
+        applyDisplayMode()
+        StreamingPreferences.uiDisplayModeChanged.connect(displayModeTimer.restart)
 
         if (isGuiLaunch) {
             // Display any modal dialogs for configuration warnings
