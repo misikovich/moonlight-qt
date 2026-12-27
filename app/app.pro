@@ -223,6 +223,7 @@ SOURCES += \
     gui/sdlgamepadkeynavigation.cpp \
     streaming/video/overlaymanager.cpp \
     streaming/video/overlayslide.cpp \
+    streaming/video/latencystats.cpp \
     backend/systemproperties.cpp \
     wm.cpp
 
@@ -248,6 +249,7 @@ HEADERS += \
     cli/startstream.h \
     settings/streamingpreferences.h \
     streaming/input/input.h \
+    streaming/input/inputdelay.h \
     streaming/session.h \
     streaming/streammenu.h \
     streaming/streamfade.h \
@@ -269,6 +271,7 @@ HEADERS += \
     gui/sdlgamepadkeynavigation.h \
     streaming/video/overlaymanager.h \
     streaming/video/overlayslide.h \
+    streaming/video/latencystats.h \
     backend/systemproperties.h
 
 # Platform-specific renderers and decoders
@@ -442,10 +445,13 @@ macx {
     SOURCES += \
         streaming/video/ffmpeg-renderers/vt_base.mm \
         streaming/video/ffmpeg-renderers/vt_avsamplelayer.mm \
-        streaming/video/ffmpeg-renderers/vt_metal.mm
+        streaming/video/ffmpeg-renderers/vt_metal.mm \
+        streaming/video/ffmpeg-renderers/vt_latency.mm \
+        streaming/input/inputdelay.mm
 
     HEADERS += \
-        streaming/video/ffmpeg-renderers/vt.h
+        streaming/video/ffmpeg-renderers/vt.h \
+        streaming/video/ffmpeg-renderers/vt_latency.h
 }
 discord-rpc {
     message(Discord integration enabled)
