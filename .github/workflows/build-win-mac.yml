@@ -89,6 +89,8 @@ jobs:
       - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: universal-macos-26-intel
+          # Homebrew builds ccache dependencies from source on Intel Macs.
+          install: binary
           max-size: 750M
       - name: Install create-dmg
         run: npm install --global create-dmg
