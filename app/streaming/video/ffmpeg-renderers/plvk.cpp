@@ -526,6 +526,7 @@ bool PlVkRenderer::initialize(PDECODER_PARAMETERS params)
             return false;
         }
     }
+    m_Latency.attach(params->window);
 
     // Enumerate physical devices and choose one that is suitable for our needs.
     //
@@ -1025,6 +1026,8 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
         return;
     }
 
+    m_Latency.startDrawing(frame->pkt_dts);
+
     if (!mapAvFrameToPlacebo(frame, &mappedFrame)) {
         // Submit the pending swapchain frame so swapchain state stays consistent
         m_HasPendingSwapchainFrame = false;
@@ -1165,6 +1168,7 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
     }
 
     // Submit the frame for display and swap buffers
+    m_Latency.present();
     m_HasPendingSwapchainFrame = false;
     if (!pl_swapchain_submit_frame(m_Swapchain)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,

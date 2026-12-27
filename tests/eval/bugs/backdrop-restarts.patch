@@ -1,0 +1,10 @@
+--- a/app/gui/backdropgradient.cpp
++++ b/app/gui/backdropgradient.cpp
+@@ -123,6 +123,7 @@
+     }
+ 
+     if (main.isValid()) {
++        m_Channels[Visibility].value = 0;
+         const double colors[] = { main.redF(), main.greenF(), main.blueF(), other.redF(), other.greenF(), other.blueF() };
+         for (int i = 0; i < Visibility; i++) {
+             m_Channels[i].target = colors[i] * 255;

@@ -1,0 +1,10 @@
+--- a/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp
++++ b/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp
+@@ -342,7 +342,6 @@
+     m_DisplayFps = StreamUtils::getDisplayRefreshRate(window);
+ #ifdef Q_OS_DARWIN
+     // Other platforms disable V-sync in this case, so they can render every frame
+-    m_LatestFrameOnly = StreamUtils::isStreamFasterThanDisplay(m_MaxVideoFps, m_DisplayFps);
+ #endif
+     m_RendererAttributes = m_VsyncRenderer->getRendererAttributes();
+ 

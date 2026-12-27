@@ -9,7 +9,7 @@ If `.dev/AGENTS.local.md` exists, read it too. It holds notes for the local mach
 - Keep changes to upstream files small. Put new code in its own files where possible, because every changed upstream line can conflict later.
 - Merge upstream, never rebase or force-push `master`. Do large work on short-lived branches and merge `master` into them often.
 - When a merge conflicts, keep both upstream's fix and our feature. Never drop one to make the conflict go away.
-- CI is manual on purpose. Keep `workflow_dispatch` as the only trigger in `.github/workflows/build.yml`. Only the quick commit message check runs by itself, on pull requests.
+- Keep release packaging manual with `workflow_dispatch` as the only trigger in `.github/workflows/build.yml`. Pull requests run client tests and the commit message check.
 - Never commit secrets, IP addresses, host names, or local paths. Check screenshots for private content before committing them.
 - `README.md` is for users: plain language, what it does first. Build details go in `docs/BUILDING.md`. When upstream changes the build section of its README, port the change there.
 
@@ -35,7 +35,10 @@ QT_QUICK_BACKEND=software timeout 10s xvfb-run -a ./app/moonlight   # exit 124 =
 ```
 
 - QML and icons are compiled into the binary (`app/qml.qrc`, `app/resources.qrc`), so rebuild after changing them.
-- There is no automated test suite. Test streaming changes against a real Sunshine host, and say what you could not test: usually Windows, macOS, GPU decoding, HDR, and controllers.
+- Run `python3 tests/run.py` for the same offscreen Qt and SDL checks as pull requests. See [Testing](docs/TESTING.md).
+- When you fix a bug, add a test and a patch that brings the bug back. `python3 tests/eval/run.py <id>` must report it as caught.
+- For anything else, use a portable profile (`portable.dat` in the working directory) and block the network. Changing `HOME` doesn't protect the real settings on macOS.
+- Test streaming changes against a real Sunshine host, and say what you could not test: usually Windows, macOS, GPU decoding, HDR, and controllers.
 - The tools for tuning animations are only in dev builds: debug builds, and release builds configured with `qmake6 -r ... CONFIG+=motion-tools`. Other builds ignore what was changed with them.
 - To build every platform in CI: `gh workflow run build.yml --ref <branch>`.
 
@@ -72,7 +75,7 @@ QT_QUICK_BACKEND=software timeout 10s xvfb-run -a ./app/moonlight   # exit 124 =
 - `app/streaming/video/ffmpeg-renderers/`: each renderer draws the menu centered at the bottom of the window. A renderer that can't must report it as unsupported, as `mmal.h` does. Check this whenever upstream adds or changes a renderer.
 - The menu animates faster than the video: `Pacer::redraw()` shows the last frame again when the overlay changes. Only renderers that return true from `isFrameRedrawSupported()` do this (Vulkan and Metal so far).
 - `app/streaming/video/overlayslide.*`: position of the menu while it slides in and out. Renderers that return true from `supportsOverlaySlide()` (Vulkan and Metal) read it each time they draw, so the panel is uploaded once and a late main thread can't make the slide stutter. For the others, the menu uploads a cropped panel for each step.
-- With `CAMetalDisplayLink`, the callback in `vt_metal.mm` draws the last frame again by itself instead of `Pacer::redraw()`. It runs on the main thread, like the menu, but keeps running when the event loop is late.
+- With `CAMetalDisplayLink`, the callback in `vt_metal.mm` draws the last frame again by itself instead of `Pacer::redraw()`. It runs on its own thread (`runloopthread.*`), so that waiting for a frame never delays the input that the main thread sends to the host. The callback must never wait for the main thread or the render thread, because both wait for it when the display link stops.
 - On macOS, the windows of the UI and of a windowed stream fade into each other. See `setCrossfade()` in `session.cpp`.
 - On macOS, a fullscreen UI has its own space. `macspaces.mm` waits for the switch back to it before the window of the stream is destroyed, or macOS may show the desktop.
 - Apply affects only the current stream. Save also stores the values as defaults.

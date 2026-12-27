@@ -1,4 +1,5 @@
 #include "input.h"
+#include "inputdelay.h"
 
 #include <Limelight.h>
 #include "SDL_compat.h"
@@ -120,6 +121,7 @@ void SdlInputHandler::handleMouseMotionEvent(SDL_MouseMotionEvent* event)
     while (SDL_PeepEvents(&nextEvent, 1, SDL_PEEKEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) > 0 &&
            nextEvent.type == SDL_MOUSEMOTION) {
         SDL_PeepEvents(&nextEvent, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT);
+        InputDelay::handled(nextEvent);
         event = &nextEvent.motion;
 
         // Ignore synthetic mouse events

@@ -6,6 +6,7 @@
 
 #include "streaming/video/decoder.h"
 #include "streaming/video/overlaymanager.h"
+#include "streaming/video/latencystats.h"
 
 #ifdef HAVE_EGL
 #include <QString>
@@ -288,6 +289,11 @@ public:
     // show changes of an overlay before the next frame arrives
     virtual bool isFrameRedrawSupported() {
         return false;
+    }
+
+    // Follows the frames until they are on the screen, if the renderer can do that
+    virtual std::shared_ptr<Latency::FrameTracker> getFrameTracker() {
+        return nullptr;
     }
 
     virtual bool isDirectRenderingSupported() {

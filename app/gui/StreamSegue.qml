@@ -243,6 +243,7 @@ Item {
         text: stageText
         glow: art
         busy: !leaving
+        quiet: !leaving
         running: false
     }
 

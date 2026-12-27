@@ -1,0 +1,22 @@
+--- a/app/gui/console/Segmented.qml
++++ b/app/gui/console/Segmented.qml
+@@ -36,7 +36,7 @@
+ 
+         var equal = total / Math.max(1, labels.length)
+         cells = labels.map(function(label) {
+-            if (widest <= equal) {
++            if (true) {
+                 return equal
+             }
+             // Share what is left, or shrink everything if there isn't enough
+--- a/app/gui/console/ChoiceRow.qml
++++ b/app/gui/console/ChoiceRow.qml
+@@ -118,7 +118,7 @@
+ 
+         visible: !row.grid && opacity > 0
+         enabled: row.open
+-        options: row.grid ? [] : row.options.map(function(option) { return option.shortText || option.text })
++        options: row.grid ? [] : row.options.map(function(option) { return option.text })
+         currentIndex: row.cursor
+ 
+         x: 14 * Theme.u

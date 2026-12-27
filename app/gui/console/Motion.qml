@@ -136,6 +136,10 @@ QtObject {
                 { "id": "loadingGlow", "name": "Loading glow fade", "ms": 300, "curve": "InOutQuad" },
                 { "id": "loadingFade", "name": "Loading bar fade", "ms": 260, "curve": "InOutQuad" },
                 { "id": "loadingBar", "name": "Loading bar travels", "ms": 900, "curve": "InOutSine", "loop": true },
+                // People wait about 2 s before they wonder what is going on (Miller 1968, Nah 2004),
+                // and notice a wait after 1 s (Nielsen)
+                { "id": "loadingTextDelay", "name": "Wait before the stream status text", "ms": 2000 },
+                { "id": "loadingTextHold", "name": "Wait before the next stream status", "ms": 1000 },
                 { "id": "loadingTextOut", "name": "Old status text leaves", "ms": 90, "curve": "Linear" },
                 { "id": "loadingTextIn", "name": "New status text appears", "ms": 180, "curve": "Linear" }
             ]

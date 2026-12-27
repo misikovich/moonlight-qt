@@ -204,8 +204,10 @@ for /r "%BUILD_FOLDER%" %%f in (*.pdb) do (
 )
 copy %SOURCE_ROOT%\libs\windows\lib\%ARCH%\*.pdb %SYMBOLS_FOLDER%
 if !ERRORLEVEL! NEQ 0 goto Error
-7z a %SYMBOLS_FOLDER%\MoonlightDebuggingSymbols-%ARCH%-%VERSION%.zip %SYMBOLS_FOLDER%\*.pdb
-if !ERRORLEVEL! NEQ 0 goto Error
+if not defined ML_SKIP_LOCAL_ZIPS (
+    7z a %SYMBOLS_FOLDER%\MoonlightDebuggingSymbols-%ARCH%-%VERSION%.zip %SYMBOLS_FOLDER%\*.pdb
+    if !ERRORLEVEL! NEQ 0 goto Error
+)
 
 if "%ML_SYMBOL_STORE%" NEQ "" (
     echo Publishing PDBs to symbol store: %ML_SYMBOL_STORE%
@@ -318,8 +320,10 @@ if defined CI_VERSION (
     if !ERRORLEVEL! NEQ 0 goto Error
 )
 
-7z a %INSTALLER_FOLDER%\MoonlightPortable-%ARCH%-%VERSION%.zip %DEPLOY_FOLDER%\*
-if !ERRORLEVEL! NEQ 0 goto Error
+if not defined ML_SKIP_LOCAL_ZIPS (
+    7z a %INSTALLER_FOLDER%\MoonlightPortable-%ARCH%-%VERSION%.zip %DEPLOY_FOLDER%\*
+    if !ERRORLEVEL! NEQ 0 goto Error
+)
 
 echo Build successful for Moonlight v%VERSION% %ARCH% binaries!
 exit /b 0
