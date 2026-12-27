@@ -202,6 +202,8 @@ private:
         pop.evaluate();
         QTRY_VERIFY(onPage("reopenUuid"));
         QTRY_VERIFY(!byId("pcPanel")->property("visible").toBool());
+        // It stays on its last page, which could hide mistakes in how the next test opens it
+        byId("pcPanel")->setProperty("page", "list");
     }
 
     void evaluate(const QString& code)
@@ -641,7 +643,6 @@ private slots:
 
         goHome();
         QObject* panel = byId("pcPanel");
-        panel->setProperty("page", "list");
         QVERIFY(QMetaObject::invokeMethod(panel, "open"));
         QTRY_VERIFY(panel->property("opened").toBool());
         QVERIFY2(animated(panel, "width", [=] { QMetaObject::invokeMethod(panel, "openAdd"); }), "PC menu");
@@ -665,13 +666,16 @@ private slots:
         QTest::qWait(300);
         sinceChoice.start();
         pick("UI_FULLSCREEN");
-        QVERIFY2(QTest::qWaitFor([&] { return ui->visibility() == QWindow::FullScreen; }, 5000), "Not applied");
+        const bool applied = QTest::qWaitFor([&] { return ui->visibility() == QWindow::FullScreen; }, 5000);
+
+        // The other tests need a window, also if this one fails
+        disconnect(ui, nullptr, &watch, nullptr);
+        ui->showNormal();
+
+        QVERIFY2(applied, "Not applied");
         // Qt lets timers fire up to 5% early
         QVERIFY2(changes.first() >= 900, qPrintable(QString("Applied after %1 ms").arg(changes.first())));
         QCOMPARE(changes.size(), 1);
-
-        disconnect(ui, nullptr, &watch, nullptr);
-        ui->showNormal();
     }
 
     // Two resolutions looked the same because their labels were cut off
