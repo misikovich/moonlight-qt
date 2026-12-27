@@ -2,6 +2,7 @@
 #include <Limelight.h>
 #include "utils.h"
 #include "streaming/session.h"
+#include "streaming/input/inputdelay.h"
 
 #include <QMap>
 
@@ -312,11 +313,13 @@ void FFmpegVideoDecoder::reset()
 
     if (m_CurrentTestMode != TestMode::TestFrameOnly) {
         logVideoStats(m_GlobalVideoStats, "Global video stats");
+        InputDelay::reset();
     }
     else {
         // Test-only decoders can't have any frames submitted
         SDL_assert(m_GlobalVideoStats.totalFrames == 0);
     }
+    m_FrameTracker = nullptr;
 }
 
 bool FFmpegVideoDecoder::initializeRendererInternal(IFFmpegRenderer* renderer, PDECODER_PARAMETERS params)
@@ -723,6 +726,7 @@ bool FFmpegVideoDecoder::completeInitialization(const AVCodec* decoder, enum AVP
             m_NeedsSpsFixup = false;
         }
 
+        m_FrameTracker = m_FrontendRenderer->getFrameTracker();
         m_Pacer = new Pacer(m_FrontendRenderer, &m_ActiveWndVideoStats);
         if (!m_Pacer->initialize(params->window, params->frameRate,
                                  params->enableFramePacing || (params->enableVsync && (m_FrontendRenderer->getRendererAttributes() & RENDERER_ATTRIBUTE_FORCE_PACING)))) {
@@ -974,12 +978,15 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
                        "Average network latency: %s\n"
                        "Average decoding time: %.2f ms\n"
                        "Average frame queue delay: %.2f ms\n"
-                       "Average rendering time (including monitor V-sync latency): %.2f ms\n",
+                       "%s: %.2f ms\n",
                        (float)stats.networkDroppedFrames / stats.totalFrames * 100,
                        (float)stats.pacerDroppedFrames / stats.decodedFrames * 100,
                        rttString,
                        (double)(stats.totalDecodeTimeUs / 1000.0) / stats.decodedFrames,
                        (double)(stats.totalPacerTimeUs / 1000.0) / stats.renderedFrames,
+                       // With a tracker, the time until display is measured separately
+                       m_FrameTracker != nullptr ? "Average time in render thread" :
+                                                   "Average rendering time (including monitor V-sync latency)",
                        (double)(stats.totalRenderTimeUs / 1000.0) / stats.renderedFrames);
         if (ret < 0 || ret >= length - offset) {
             SDL_assert(false);
@@ -988,12 +995,18 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
 
         offset += ret;
     }
+
+    const auto scope = &stats == &m_GlobalVideoStats ? Latency::Scope::Total : Latency::Scope::Recent;
+    if (m_FrameTracker != nullptr) {
+        offset += m_FrameTracker->print(&output[offset], length - offset, scope);
+    }
+    offset += InputDelay::print(&output[offset], length - offset, scope);
 }
 
 void FFmpegVideoDecoder::logVideoStats(VIDEO_STATS& stats, const char* title)
 {
     if (stats.renderedFps > 0 || stats.renderedFrames != 0) {
-        char videoStatsStr[512];
+        char videoStatsStr[1024];
         stringifyVideoStats(stats, videoStatsStr, sizeof(videoStatsStr));
 
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -2170,6 +2183,10 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
 
         // Accumulate these values into the global stats
         addVideoStats(m_ActiveWndVideoStats, m_GlobalVideoStats);
+        if (m_FrameTracker != nullptr) {
+            m_FrameTracker->flip();
+        }
+        InputDelay::flip();
 
         // Move this window into the last window slot and clear it for next window
         SDL_memcpy(&m_LastWndVideoStats, &m_ActiveWndVideoStats, sizeof(m_ActiveWndVideoStats));
