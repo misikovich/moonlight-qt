@@ -8,6 +8,9 @@
 // Measures how long mouse and keyboard events wait for the main thread, from the
 // time that the system gave them to the time that our event loop handles them.
 //
+// macOS merges mouse moves while the main thread is busy, and gives them the time of
+// the last one. The merged ones are missing here, so the delay of moves reads too low then.
+//
 // Only macOS can do this so far. Elsewhere, nothing is measured or shown.
 namespace InputDelay {
 
