@@ -45,8 +45,29 @@ ApplicationWindow {
         }
     }
 
+    // macOS animates into and out of fullscreen, and Qt loses changes
+    // of the window state meanwhile. Apply them when that is over.
+    Timer {
+        property bool changed: false
+
+        id: displayModeTimer
+        interval: Qt.platform.os === "osx" ? 1000 : 0
+        onTriggered: {
+            if (changed) {
+                changed = false
+                applyDisplayMode()
+            }
+        }
+    }
+
     // Shows the window according to the user's preferences
     function applyDisplayMode() {
+        if (displayModeTimer.running) {
+            displayModeTimer.changed = true
+            return
+        }
+        displayModeTimer.start()
+
         if (SystemProperties.hasDesktopEnvironment) {
             if (StreamingPreferences.uiDisplayMode == StreamingPreferences.UI_MAXIMIZED) {
                 window.showMaximized()
