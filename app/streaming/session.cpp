@@ -70,6 +70,14 @@
 // Hide the UI even if the first frame of the stream takes longer than this
 #define MAX_UI_OVERLAP_MS 3000
 
+#ifdef Q_OS_DARWIN
+// Usually takes about half a second
+#define MAX_SPACE_SWITCH_MS 1500
+
+// macspaces.mm
+void waitForSpaceOfWindow(QWindow* window, int timeoutMs);
+#endif
+
 #define CONN_TEST_SERVER "qt.conntest.moonlight-stream.org"
 
 CONNECTION_LISTENER_CALLBACKS Session::k_ConnCallbacks = {
@@ -683,6 +691,12 @@ bool Session::initialize(QQuickWindow* qtWindow)
                     break;
                 }
             }
+        }
+
+        // Without a space of its own, our window can't be shown next to a fullscreen UI. macOS would
+        // go back to the desktop and activate the app that was used there, which covers our window.
+        if (m_QtWindow != nullptr && (m_QtWindow->windowStates() & Qt::WindowFullScreen)) {
+            shouldUseFullScreenSpaces = true;
         }
 
         // Using modesetting on modern versions of macOS is extremely unreliable
@@ -2350,6 +2364,19 @@ void Session::setCrossfade(double progress)
 void Session::restoreUiAfterStream()
 {
     m_HideQtWindow = false;
+
+#ifdef Q_OS_DARWIN
+    // If the space of the stream goes away first, macOS may go to the desktop instead of the
+    // space of the UI. That happens if SDL entered fullscreen, rather than macOS by itself.
+    if (!m_ShouldExit && m_QtWindow != nullptr && (m_QtWindow->windowStates() & Qt::WindowFullScreen)) {
+        emit streamClosing();
+        if (m_QtWindow->isVisible()) {
+            waitForSpaceOfWindow(m_QtWindow, MAX_SPACE_SWITCH_MS);
+        }
+        return;
+    }
+#endif
+
     if (m_ShouldExit || !canOverlapUi()) {
         return;
     }

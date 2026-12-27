@@ -73,4 +73,5 @@ QT_QUICK_BACKEND=software timeout 10s xvfb-run -a ./app/moonlight   # exit 124 =
 - `app/streaming/video/overlayslide.*`: position of the menu while it slides in and out. Renderers that return true from `supportsOverlaySlide()` (Vulkan and Metal) read it each time they draw, so the panel is uploaded once and a late main thread can't make the slide stutter. For the others, the menu uploads a cropped panel for each step.
 - With `CAMetalDisplayLink`, the callback in `vt_metal.mm` draws the last frame again by itself instead of `Pacer::redraw()`. It runs on the main thread, like the menu, but keeps running when the event loop is late.
 - On macOS, the windows of the UI and of a windowed stream fade into each other. See `setCrossfade()` in `session.cpp`.
+- On macOS, a fullscreen UI has its own space. `macspaces.mm` waits for the switch back to it before the window of the stream is destroyed, or macOS may show the desktop.
 - Apply affects only the current stream. Save also stores the values as defaults.
