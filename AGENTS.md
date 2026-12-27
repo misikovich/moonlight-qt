@@ -9,7 +9,7 @@ If `.dev/AGENTS.local.md` exists, read it too. It holds notes for the local mach
 - Keep changes to upstream files small. Put new code in its own files where possible, because every changed upstream line can conflict later.
 - Merge upstream, never rebase or force-push `master`. Do large work on short-lived branches and merge `master` into them often.
 - When a merge conflicts, keep both upstream's fix and our feature. Never drop one to make the conflict go away.
-- CI is manual on purpose. Keep `workflow_dispatch` as the only trigger in `.github/workflows/build.yml`. Only the quick commit message check runs by itself, on pull requests.
+- Keep release packaging manual with `workflow_dispatch` as the only trigger in `.github/workflows/build.yml`. Pull requests run client tests and the commit message check.
 - Never commit secrets, IP addresses, host names, or local paths. Check screenshots for private content before committing them.
 - `README.md` is for users: plain language, what it does first. Build details go in `docs/BUILDING.md`. When upstream changes the build section of its README, port the change there.
 
@@ -35,7 +35,7 @@ QT_QUICK_BACKEND=software timeout 10s xvfb-run -a ./app/moonlight   # exit 124 =
 ```
 
 - QML and icons are compiled into the binary (`app/qml.qrc`, `app/resources.qrc`), so rebuild after changing them.
-- There is no automated test suite. Test streaming changes against a real Sunshine host, and say what you could not test: usually Windows, macOS, GPU decoding, HDR, and controllers.
+- Run `python3 tests/run.py` for the same offscreen Qt and SDL checks as pull requests. See [Testing](docs/TESTING.md). Test streaming changes against a real Sunshine host, and say what you could not test: usually Windows, macOS, GPU decoding, HDR, and controllers.
 - The tools for tuning animations are only in dev builds: debug builds, and release builds configured with `qmake6 -r ... CONFIG+=motion-tools`. Other builds ignore what was changed with them.
 - To build every platform in CI: `gh workflow run build.yml --ref <branch>`.
 

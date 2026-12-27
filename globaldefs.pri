@@ -1,8 +1,29 @@
 # Support debug and release builds from command line for CI
 CONFIG += debug_and_release
 
-# Ensure symbols are always generated
-CONFIG += force_debug_info
+# Test binaries are thrown away after the run.
+ci-tests {
+    QMAKE_CFLAGS_RELEASE -= $$QMAKE_CFLAGS_OPTIMIZE
+    QMAKE_CXXFLAGS_RELEASE -= $$QMAKE_CFLAGS_OPTIMIZE
+} else {
+    CONFIG += force_debug_info
+}
+
+# Keep the linker and qmake probes on the native toolchain.
+ML_COMPILER_CACHE = $$(ML_COMPILER_CACHE)
+!isEmpty(ML_COMPILER_CACHE) {
+    msvc {
+        # sccache can only cache one translation unit per invocation.
+        CONFIG += no_batch
+        # Cache each object's debug data independently of the compiler PDB.
+        QMAKE_CFLAGS_RELEASE_WITH_DEBUGINFO -= -Zi
+        QMAKE_CXXFLAGS_RELEASE_WITH_DEBUGINFO -= -Zi
+        QMAKE_CFLAGS_RELEASE_WITH_DEBUGINFO += -Z7
+        QMAKE_CXXFLAGS_RELEASE_WITH_DEBUGINFO += -Z7
+    }
+    QMAKE_CC = $$ML_COMPILER_CACHE $$QMAKE_CC
+    QMAKE_CXX = $$ML_COMPILER_CACHE $$QMAKE_CXX
+}
 
 # Disable asserts on release builds
 CONFIG(release, debug|release) {

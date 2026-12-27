@@ -11,10 +11,16 @@ if [ "$BUILD_CONFIG" != "Debug" ] && [ "$BUILD_CONFIG" != "Release" ]; then
   fail "Invalid build configuration - expected 'Debug' or 'Release'"
 fi
 
+ARCH=${2:-$(uname -m)}
+case "$ARCH" in
+  x86_64|arm64) ;;
+  *) fail "Expected x86_64 or arm64" ;;
+esac
+
 BUILD_ROOT=$PWD/build
 SOURCE_ROOT=$PWD
-BUILD_FOLDER=$BUILD_ROOT/build-$BUILD_CONFIG
-INSTALLER_FOLDER=$BUILD_ROOT/installer-$BUILD_CONFIG
+BUILD_FOLDER=$BUILD_ROOT/build-$BUILD_CONFIG-$ARCH
+INSTALLER_FOLDER=$BUILD_ROOT/installer-$BUILD_CONFIG-$ARCH
 
 if [ -n "$CI_VERSION" ]; then
   VERSION=$CI_VERSION
@@ -31,13 +37,15 @@ fi
 
 [ "$SIGNING_IDENTITY" == "" ] || git diff-index --quiet HEAD -- || fail "Signed release builds must not have unstaged changes!"
 
-echo Updating dependencies
-python3 $SOURCE_ROOT/setup-deps.py
+if [ "$3" != "--deps-ready" ]; then
+  echo Updating dependencies
+  python3 "$SOURCE_ROOT/setup-deps.py" || fail "Dependency setup failed!"
+fi
 
 echo Cleaning output directories
 rm -rf $BUILD_FOLDER
 rm -rf $INSTALLER_FOLDER
-mkdir $BUILD_ROOT
+mkdir -p $BUILD_ROOT
 mkdir $BUILD_FOLDER
 mkdir $INSTALLER_FOLDER
 
@@ -48,7 +56,7 @@ export LDFLAGS=-flto=thin
 
 echo Configuring the project
 pushd $BUILD_FOLDER
-qmake $SOURCE_ROOT/moonlight-qt.pro QMAKE_APPLE_DEVICE_ARCHS="x86_64 arm64" || fail "Qmake failed!"
+qmake $SOURCE_ROOT/moonlight-qt.pro QMAKE_APPLE_DEVICE_ARCHS="$ARCH" || fail "Qmake failed!"
 popd
 
 echo Compiling Moonlight in $BUILD_CONFIG configuration
@@ -58,8 +66,9 @@ popd
 
 echo Saving dSYM file
 pushd $BUILD_FOLDER
-dsymutil app/Moonlight.app/Contents/MacOS/Moonlight -o Moonlight-$VERSION.dsym || fail "dSYM creation failed!"
-cp -R Moonlight-$VERSION.dsym $INSTALLER_FOLDER || fail "dSYM copy failed!"
+[ "$(lipo -archs app/Moonlight.app/Contents/MacOS/Moonlight | xargs)" = "$ARCH" ] || fail "Wrong executable architecture!"
+dsymutil app/Moonlight.app/Contents/MacOS/Moonlight -o Moonlight-$VERSION-$ARCH.dsym || fail "dSYM creation failed!"
+cp -R Moonlight-$VERSION-$ARCH.dsym $INSTALLER_FOLDER || fail "dSYM copy failed!"
 popd
 
 echo Creating app bundle
@@ -71,9 +80,14 @@ macdeployqt $BUILD_FOLDER/app/Moonlight.app $EXTRA_ARGS -qmldir=$SOURCE_ROOT/app
 echo Removing dSYM files from app bundle
 find $BUILD_FOLDER/app/Moonlight.app/ -name '*.dSYM' | xargs rm -rf
 
+# macdeployqt and the prebuilt dependencies can include both architectures.
+python3 "$SOURCE_ROOT/scripts/ci/thin-macos.py" "$BUILD_FOLDER/app/Moonlight.app" "$ARCH" || fail "Invalid app architecture!"
+
 if [ "$SIGNING_IDENTITY" != "" ]; then
   echo Signing app bundle
   codesign --force --deep --options runtime --timestamp --sign "$SIGNING_IDENTITY" $BUILD_FOLDER/app/Moonlight.app || fail "Signing failed!"
+else
+  codesign --force --deep --sign - "$BUILD_FOLDER/app/Moonlight.app" || fail "Ad hoc signing failed!"
 fi
 
 echo Creating DMG
@@ -96,5 +110,5 @@ if [ "$NOTARY_KEYCHAIN_PROFILE" != "" ]; then
   xcrun stapler staple -v $INSTALLER_FOLDER/Moonlight.dmg || fail "Notary ticket stapling failed!"
 fi
 
-mv $INSTALLER_FOLDER/Moonlight.dmg $INSTALLER_FOLDER/Moonlight-$VERSION.dmg
+mv $INSTALLER_FOLDER/Moonlight.dmg $INSTALLER_FOLDER/Moonlight-$VERSION-$ARCH.dmg || fail "DMG rename failed!"
 echo Build successful
