@@ -218,10 +218,15 @@ private slots:
     }
 };
 
+int runRegressionTests(QQuickWindow* window, const QStringList& arguments);
+
 int runClientTests(QQuickWindow* window)
 {
+    const QStringList arguments{"client", "-o", "results.xml,junitxml", "-o", "-,txt"};
+    if (qgetenv("MOONLIGHT_TEST_SUITE") == "regressions")
+        return runRegressionTests(window, arguments);
     ClientTests tests(window);
-    return QTest::qExec(&tests, QStringList{"client", "-o", "results.xml,junitxml", "-o", "-,txt"});
+    return QTest::qExec(&tests, arguments);
 }
 
 #include "client.moc"

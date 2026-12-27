@@ -1,0 +1,11 @@
+--- a/app/streaming/streammenu.cpp
++++ b/app/streaming/streammenu.cpp
+@@ -406,7 +406,7 @@
+ 
+     if (m_Open) {
+         // Nothing was moving before after a longer pause, so begin with a normal step
+-        const double step = elapsed > 50 ? 16 : elapsed;
++        const double step = SDL_min(elapsed, 50);
+         paintNeeded |= approach(m_SettingsShown, m_SettingsOpen ? 1 : 0, step, SETTINGS_TIME);
+         const int focused = focusedElement();
+         for (int element = 0; element < ElementMax; element++) {

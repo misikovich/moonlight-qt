@@ -1,0 +1,10 @@
+--- a/app/gui/console/PcPanel.qml
++++ b/app/gui/console/PcPanel.qml
+@@ -614,7 +614,6 @@
+                     loops: Animation.Infinite
+                     NumberAnimation { to: 0.45; duration: Motion.ms.pinPulse; easing.bezierCurve: Motion.curve.pinPulse }
+                     NumberAnimation { to: 1; duration: Motion.ms.pinPulse; easing.bezierCurve: Motion.curve.pinPulse }
+-                    onRunningChanged: if (!running) pairStatus.opacity = 1
+                 }
+             }
+ 

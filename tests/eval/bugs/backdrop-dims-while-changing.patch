@@ -1,0 +1,27 @@
+--- a/app/gui/backdropgradient.cpp
++++ b/app/gui/backdropgradient.cpp
+@@ -149,10 +149,14 @@
+     const double decay = qExp(-springSpeed * seconds);
+ 
+     bool moving = false;
++    double away = 0;
+     for (int i = 0; i < ChannelCount; i++) {
+         // Critically damped spring: gets there without overshooting
+         Channel& channel = m_Channels[i];
+         const double distance = channel.value - channel.target;
++        if (i != Visibility) {
++            away = qMax(away, qAbs(distance) / 255);
++        }
+         const double step = (channel.speed + springSpeed * distance) * seconds;
+         const double value = channel.target + (distance + step) * decay;
+         channel.speed = (channel.speed - springSpeed * step) * decay;
+@@ -169,7 +173,8 @@
+         }
+     }
+ 
+-    setOpacity(qBound(0.0, m_Channels[Visibility].value / 255, 1.0));
++    // The mix of two covers looks muddy, so dim it on the way
++    setOpacity(qBound(0.0, m_Channels[Visibility].value / 255 * (1 - 0.8 * away), 1.0));
+     if (m_ColorsChanged) {
+         update();
+     }

@@ -1,0 +1,11 @@
+--- a/app/gui/StreamSegue.qml
++++ b/app/gui/StreamSegue.qml
+@@ -154,7 +154,7 @@
+     // moving anymore when we start loading
+     StackView.onActivating: {
+         toolBar.visible = false
+-        backdrop.show("", false)
++        backdrop.show(art, false)
+     }
+ 
+     StackView.onActivated: {

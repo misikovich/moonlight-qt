@@ -1,0 +1,11 @@
+--- a/app/streaming/video/overlaymanager.cpp
++++ b/app/streaming/video/overlaymanager.cpp
+@@ -125,7 +125,7 @@
+         QReadLocker lock(&m_OverlayRendererLock);
+         if (m_Overlays[type].enabled && m_Renderer != nullptr) {
+             m_Renderer->notifyOverlayUpdated(type);
+-            if (m_Redraw) {
++            if (m_Redraw && m_Slide.isMoving()) {
+                 m_Redraw();
+             }
+         }

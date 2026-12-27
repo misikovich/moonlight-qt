@@ -1,0 +1,16 @@
+--- a/app/streaming/streammenu.cpp
++++ b/app/streaming/streammenu.cpp
+@@ -421,12 +421,7 @@
+ 
+     if (m_Sliding) {
+         m_Sliding = sliding;
+-        if (rendererSlides) {
+-            m_OverlayManager.redrawOverlay(Overlay::OverlayStreamMenu);
+-        }
+-        else {
+-            presentNeeded = true;
+-        }
++        presentNeeded = true;
+     }
+ 
+     const bool hidden = !m_Sliding && m_OverlayManager.slide().target() <= 0;
