@@ -140,7 +140,7 @@ void FrameTracker::presented(const FramePtr& frame, double time)
 // The GPU and the display report their times in any order
 void FrameTracker::addSteps(const Frame& frame)
 {
-    if (frame.drawn <= 0 || frame.presented <= 0) {
+    if ((m_ReportsDrawn && frame.drawn <= 0) || frame.presented <= 0) {
         return;
     }
 
@@ -148,8 +148,14 @@ void FrameTracker::addSteps(const Frame& frame)
     stats.complete++;
     stats.queue += frame.handedOver - frame.decoded;
     stats.waitToDraw += frame.drawing - frame.handedOver;
-    stats.draw += frame.drawn - frame.drawing;
-    stats.waitForDisplay += frame.presented - frame.drawn;
+    if (m_ReportsDrawn) {
+        stats.draw += frame.drawn - frame.drawing;
+        stats.waitForDisplay += frame.presented - frame.drawn;
+    }
+    else {
+        // Includes the drawing
+        stats.waitForDisplay += frame.presented - frame.drawing;
+    }
 }
 
 void FrameTracker::flip()
@@ -172,7 +178,13 @@ int FrameTracker::print(char* output, int length, Scope scope) const
                          "Decoded to on screen average/99th percentile: %.2f/%.2f ms\n",
                          stats.onScreen.averageMs(), stats.onScreen.percentileMs(0.99));
     }
-    if (stats.complete != 0) {
+    if (stats.complete != 0 && !m_ReportsDrawn) {
+        const double toMs = 1000.0 / stats.complete;
+        offset += append(output + offset, length - offset,
+                         "- Queue/drawing and display wait: %.2f/%.2f ms\n",
+                         (stats.queue + stats.waitToDraw) * toMs, stats.waitForDisplay * toMs);
+    }
+    else if (stats.complete != 0) {
         const double toMs = 1000.0 / stats.complete;
         offset += append(output + offset, length - offset,
                          "- Queue/%s/drawing/display wait: %.2f/%.2f/%.2f/%.2f ms\n",
