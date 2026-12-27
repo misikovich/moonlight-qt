@@ -18,6 +18,16 @@
 
 using Prefs = StreamingPreferences;
 
+#ifdef Q_OS_DARWIN
+// macspaces.mm
+void hideUntilFirstFrame(SDL_Window* window);
+void showFirstFrame();
+
+// macos.mm
+double nativeOpacity(SDL_Window* window);
+void sendFullScreenNotification(SDL_Window* window, bool entered);
+#endif
+
 // Explicit instantiation may name private members, so upstream headers stay unchanged
 template <typename Tag, typename Tag::Type Member>
 struct Access
@@ -913,6 +923,9 @@ private slots:
 #ifndef Q_OS_DARWIN
     // Other platforms turn V-sync off instead
     void fastStreamShowsLatestFrame() {}
+
+    // They cover the display before the window is shown instead
+    void noTitleBarBeforeFullscreenStream() {}
 #else
     // A stream faster than the display showed old frames, or none, after a wait for V-sync
     void fastStreamShowsLatestFrame()
@@ -931,6 +944,32 @@ private slots:
         renderer.finish.release();
         QTRY_COMPARE(renderer.drawn(), (QList<qint64>{1, 4}));
         QCOMPARE(int(stats.refreshRateDroppedFrames), 2);
+    }
+
+    // The window of a fullscreen stream flashed up with its title bar. The window is never shown
+    // here, but it's a real one, because SDL makes it opaque when macOS enters fullscreen.
+    void noTitleBarBeforeFullscreenStream()
+    {
+        SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
+        QVERIFY2(SDL_VideoInit("cocoa") == 0, SDL_GetError());
+        const auto quit = qScopeGuard([] { SDL_VideoQuit(); });
+        SDL_Window* stream = SDL_CreateWindow("Stream", 0, 0, 640, 400, SDL_WINDOW_HIDDEN);
+        QVERIFY2(stream != nullptr, SDL_GetError());
+        const auto destroy = qScopeGuard([stream] { SDL_DestroyWindow(stream); });
+
+        QCOMPARE(nativeOpacity(stream), 1.0);
+        hideUntilFirstFrame(stream);
+        const auto show = qScopeGuard([] { showFirstFrame(); });
+        QVERIFY2(nativeOpacity(stream) < 0.05, "Seen before it is fullscreen");
+        for (const bool entered : {false, true}) {
+            sendFullScreenNotification(stream, entered);
+            QVERIFY2(nativeOpacity(stream) < 0.05, "Seen while it becomes fullscreen");
+        }
+
+        showFirstFrame();
+        QCOMPARE(nativeOpacity(stream), 1.0);
+        sendFullScreenNotification(stream, true);
+        QCOMPARE(nativeOpacity(stream), 1.0);
     }
 #endif
 };

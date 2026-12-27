@@ -344,6 +344,8 @@ private:
     bool m_HideQtWindow;
     Uint32 m_UiSwitchTime;
     bool m_CrossfadeWindows;
+    bool m_HiddenUntilFirstFrame;
+    Uint32 m_FirstFrameTime;
     Uint32 m_CrossfadeStartTime;
     bool m_RestoreWindowFrame;
     bool m_StreamMenuRestoreCapture;

@@ -75,8 +75,13 @@
 // Usually takes about half a second
 #define MAX_SPACE_SWITCH_MS 1500
 
+// The first frame reaches the display a few refreshes after it was rendered
+#define FIRST_FRAME_MARGIN_MS 50
+
 // macspaces.mm
 void waitForSpaceOfWindow(QWindow* window, int timeoutMs);
+void hideUntilFirstFrame(SDL_Window* window);
+void showFirstFrame();
 #endif
 
 #define CONN_TEST_SERVER "qt.conntest.moonlight-stream.org"
@@ -639,6 +644,8 @@ Session::Session(QSharedPointer<NvComputer> computer, NvApp& app, StreamingPrefe
       m_HideQtWindow(false),
       m_UiSwitchTime(0),
       m_CrossfadeWindows(false),
+      m_HiddenUntilFirstFrame(false),
+      m_FirstFrameTime(0),
       m_CrossfadeStartTime(0),
       m_RestoreWindowFrame(false),
       m_StreamMenuRestoreCapture(false),
@@ -2443,13 +2450,26 @@ bool Session::tickAnimations()
         }
     }
 
+#ifdef Q_OS_DARWIN
+    if (m_HiddenUntilFirstFrame) {
+        const Uint32 now = SDL_GetTicks();
+        if (!frameRendered || m_VideoDecoder == nullptr) {
+            m_FirstFrameTime = now;
+        }
+        if (now - m_FirstFrameTime >= FIRST_FRAME_MARGIN_MS || now - m_UiSwitchTime > MAX_UI_OVERLAP_MS) {
+            m_HiddenUntilFirstFrame = false;
+            showFirstFrame();
+        }
+    }
+#endif
+
     if (m_StreamFade.isActive()) {
-        m_StreamFade.tick(frameRendered);
+        m_StreamFade.tick(frameRendered && !m_HiddenUntilFirstFrame);
     }
     if (m_StreamMenu.needsTick()) {
         m_StreamMenu.tick();
     }
-    return m_HideQtWindow || m_StreamFade.isActive() || m_StreamMenu.needsTick();
+    return m_HideQtWindow || m_HiddenUntilFirstFrame || m_StreamFade.isActive() || m_StreamMenu.needsTick();
 }
 
 void Session::fadeOutStream()
@@ -2641,6 +2661,9 @@ void Session::exec()
     if (m_IsFullScreen) {
         SDL_SetWindowFullscreen(m_Window, m_FullScreenFlag);
 #ifdef Q_OS_DARWIN
+        m_HiddenUntilFirstFrame = true;
+        m_UiSwitchTime = m_FirstFrameTime = SDL_GetTicks();
+        hideUntilFirstFrame(m_Window);
         SDL_ShowWindow(m_Window);
 #endif
     }
@@ -3104,6 +3127,13 @@ void Session::exec()
 
 DispatchDeferredCleanup:
     InputDelay::stop();
+
+#ifdef Q_OS_DARWIN
+    if (m_HiddenUntilFirstFrame) {
+        m_HiddenUntilFirstFrame = false;
+        showFirstFrame();
+    }
+#endif
 
     // Switch back to synchronous logging mode
     StreamUtils::exitAsyncLoggingMode();

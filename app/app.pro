@@ -32,6 +32,7 @@ ci-tests {
     QT += testlib
     DEFINES += MOONLIGHT_CI_TESTS
     SOURCES += ../tests/client.cpp ../tests/regressions.cpp
+    macx:OBJECTIVE_SOURCES += ../tests/macos.mm
 }
 
 TEMPLATE = app

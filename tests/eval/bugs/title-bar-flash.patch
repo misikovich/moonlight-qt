@@ -1,0 +1,21 @@
+--- a/app/streaming/macspaces.mm
++++ b/app/streaming/macspaces.mm
+@@ -51,18 +51,6 @@
+ 
+     s_HiddenWindow = [info.info.cocoa.window retain];
+     s_HiddenWindow.alphaValue = k_HiddenAlpha;
+-
+-    // SDL observes the same notifications, but it did so first, so it is called first
+-    NSString* const names[] = { NSWindowWillEnterFullScreenNotification, NSWindowDidEnterFullScreenNotification };
+-    for (int i = 0; i < 2; i++) {
+-        s_HiddenWindowObservers[i] =
+-                [[NSNotificationCenter.defaultCenter addObserverForName:names[i]
+-                                                                 object:s_HiddenWindow
+-                                                                  queue:nil
+-                                                             usingBlock:^(NSNotification* notification) {
+-            static_cast<NSWindow*>(notification.object).alphaValue = k_HiddenAlpha;
+-        }] retain];
+-    }
+ }
+ 
+ void showFirstFrame()
