@@ -1,6 +1,6 @@
 # Testing Moonlight
 
-Pull requests run **Client tests** on Linux x64, Windows x64 and macOS arm64 in parallel. A new push cancels the previous run for that PR. Each job builds from the checkout and reports its own result, even if another OS fails.
+Pull requests run **Client tests** on Linux x64, Windows x64 and macOS Intel in parallel. A new push cancels the previous run for that PR. Each job builds from the checkout and reports its own result, even if another OS fails.
 
 ## Run locally
 
@@ -36,4 +36,4 @@ These checks exercise the menu's returned actions. They never execute a force qu
 
 Use **Build** under Actions to run manual packaging. Compare the time from dispatch to the last completed job on the same ref, separating queue time from execution. Run twice to measure a cold cache and a warm cache. Check the compiler cache summaries and dependency cache hits before interpreting timings.
 
-Windows builds the two architectures independently and checks the combined installer after both MSIs arrive. Debug symbols are split by architecture. Linux builds SDL, video, graphics and OpenSSL in parallel. Each chain caches only its staged install, keyed by its build script and the common setup scripts. Change the corresponding recipe to update a pinned dependency or invalidate its cache. Steam Link and the universal macOS package run independently.
+Windows builds the two architectures independently and checks the combined installer after both MSIs arrive. Debug symbols are split by architecture. Linux builds SDL, video, graphics and OpenSSL in parallel. Each chain caches only its staged install, keyed by its build script and the common setup scripts. Change the corresponding recipe to update a pinned dependency or invalidate its cache. Steam Link and the universal macOS package run independently. The Mac job checks that the app includes both x86_64 and arm64. Running the client tests on Intel leaves Apple Silicon runtime behavior untested.
