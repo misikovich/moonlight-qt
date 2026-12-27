@@ -71,6 +71,9 @@ private:
 class FrameTracker
 {
 public:
+    // Some renderers can't tell when the GPU is done, and never call drawn()
+    explicit FrameTracker(bool reportsDrawn = true) : m_ReportsDrawn(reportsDrawn) {}
+
     struct Frame
     {
         double decoded;
@@ -133,6 +136,7 @@ private:
     Pending* find(int64_t decodedUs);
     void addSteps(const Frame& frame);
 
+    const bool m_ReportsDrawn;
     mutable std::mutex m_Lock;
     Windows<Stats> m_Stats;
 
