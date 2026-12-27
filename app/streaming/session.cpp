@@ -696,6 +696,10 @@ bool Session::initialize(QQuickWindow* qtWindow)
         // https://github.com/moonlight-stream/moonlight-qt/issues/1211
         // https://github.com/moonlight-stream/moonlight-qt/issues/1218
         SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, shouldUseFullScreenSpaces ? "1" : "0");
+
+        // By default, SDL3 (via sdl2-compat) shows the menu bar if macOS entered fullscreen by
+        // itself, which also happens when we start in fullscreen. See comments in exec().
+        SDL_SetHint("SDL_VIDEO_MAC_FULLSCREEN_MENU_VISIBILITY", m_IsFullScreen ? "0" : "auto");
     }
 #endif
 
@@ -2497,8 +2501,11 @@ void Session::exec()
     }
 
 #ifdef Q_OS_DARWIN
+    // If the UI is fullscreen, macOS makes our window fullscreen as soon as it is shown.
+    // SDL would leave fullscreen again and fail to re-enter it, because that's not possible
+    // during the transition. Don't show the window until SDL knows that it is fullscreen.
     m_CrossfadeWindows = canOverlapUi();
-    if (m_CrossfadeWindows) {
+    if (m_CrossfadeWindows || m_IsFullScreen) {
         defaultWindowFlags |= SDL_WINDOW_HIDDEN;
     }
 #endif
@@ -2605,6 +2612,9 @@ void Session::exec()
     // Enter full screen if requested
     if (m_IsFullScreen) {
         SDL_SetWindowFullscreen(m_Window, m_FullScreenFlag);
+#ifdef Q_OS_DARWIN
+        SDL_ShowWindow(m_Window);
+#endif
     }
 
     bool firstDecoder = true;
