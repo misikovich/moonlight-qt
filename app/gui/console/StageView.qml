@@ -10,6 +10,8 @@ Item {
     property string glow             // Artwork that sets the color of the glow
     property bool busy: true         // Shows the loading bar
     property bool running: true      // The loading bar fades in when this is set
+    property bool quiet: false       // Shows the text only if this takes long, and skips short stages
+    property bool completed: false
 
     Image {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -84,12 +86,51 @@ Item {
         }
     }
 
+    Component.onCompleted: {
+        completed = true
+        if (!quiet) {
+            stageText.text = text
+        }
+    }
+
+    onRunningChanged: {
+        if (completed && running && quiet && !stageText.text) {
+            textTimer.start()
+        }
+    }
+
+    onQuietChanged: {
+        if (completed && !quiet) {
+            textTimer.stop()
+            swapText.restart()
+        }
+    }
+
     onTextChanged: {
-        if (!stageText.text) {
+        if (!completed) {
+            return
+        }
+        if (quiet) {
+            // Until the first text is due, the timer keeps counting the whole wait
+            if (stageText.text) {
+                textTimer.restart()
+            }
+        }
+        else if (!stageText.text) {
             stageText.text = text
         }
         else {
             swapText.restart()
+        }
+    }
+
+    Timer {
+        id: textTimer
+        interval: stageText.text ? Motion.ms.loadingTextHold : Motion.ms.loadingTextDelay
+        onTriggered: {
+            if (stageText.text !== stage.text) {
+                swapText.restart()
+            }
         }
     }
 

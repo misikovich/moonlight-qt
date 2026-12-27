@@ -350,6 +350,58 @@ private slots:
         QTRY_COMPARE(backdrop->opacity(), 0.0);
     }
 
+    // The stages of a quick connection flashed by before anyone could read them
+    void statusTextSkipsShortStages()
+    {
+        // Without a session, the page stops before it connects
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(".*StreamSegue.qml.*null.*"));
+        evaluate("stackView.push('qrc:/gui/StreamSegue.qml', {opacity: 0, appName: 'Test game', session: null})");
+        QTRY_VERIFY(onPage("stageText"));
+        const auto views = withProperty(page(), "glow");
+        QCOMPARE(views.size(), 1);
+        const auto shown = [&] {
+            for (QQuickItem* item : withProperty(views.first(), "text")) {
+                const QString text = item->property("text").toString();
+                if (item != views.first() && text != "Test game" && !text.isEmpty() && item->opacity() > 0.01)
+                    return text;
+            }
+            return QString();
+        };
+        const auto setStage = [this](const QString& text) { page()->setProperty("stageText", text); };
+
+        QElapsedTimer timer;
+        timer.start();
+        views.first()->setProperty("running", true);
+        for (int i = 1; timer.elapsed() < 1500; i++) {
+            setStage(QString("Stage %1").arg(i));
+            QTest::qWait(100);
+            // A machine that stopped for a moment may be past the wait
+            if (timer.elapsed() < 1900)
+                QCOMPARE(shown(), QString());
+        }
+        setStage("Slow stage");
+        QTRY_COMPARE(shown(), QString("Slow stage"));
+        QVERIFY(timer.elapsed() > 1900);
+
+        // Only a stage that lasts replaces it
+        for (int i = 1; i <= 5; i++) {
+            timer.restart();
+            setStage(QString("Short stage %1").arg(i));
+            QTest::qWait(100);
+            if (timer.elapsed() < 900)
+                QCOMPARE(shown(), QString("Slow stage"));
+        }
+        setStage("Last stage");
+        QTRY_COMPARE(shown(), QString("Last stage"));
+
+        // There is no loading bar while quitting, so the text can't wait
+        timer.restart();
+        setStage("Quitting");
+        page()->setProperty("leaving", true);
+        QTRY_COMPARE(shown(), QString("Quitting"));
+        QVERIFY2(timer.elapsed() < 900, "Waited to say that it quits");
+    }
+
     // Changing the selection quickly restarted the fade, so the background popped
     void backdropKeepsGoing()
     {

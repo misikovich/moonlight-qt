@@ -217,6 +217,21 @@
       "bug": "Unsigned disk images were signed with whatever certificate the keychain had, which names its owner.",
       "test": "signatures",
       "because": "--no-code-sign"
+    },
+    {
+      "id": "status-text-flashes",
+      "kind": "motion",
+      "bug": "The stages of a quick connection flashed by before anyone could read them.",
+      "test": "statusTextSkipsShortStages",
+      "because": "shown()"
+    },
+    {
+      "id": "quitting-text-waits",
+      "kind": "motion",
+      "bug": "The text that a game is quitting shows up late, with nothing else to see until then.",
+      "variant_of": "status-text-flashes",
+      "test": "statusTextSkipsShortStages",
+      "because": "Waited to say"
     }
   ],
   "gaps": [
