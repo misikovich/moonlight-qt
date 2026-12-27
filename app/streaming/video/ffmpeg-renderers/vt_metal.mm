@@ -11,6 +11,7 @@
 #include "streaming/session.h"
 #include "streaming/streamutils.h"
 #include "path.h"
+#include "runloopthread.h"
 
 #import <Cocoa/Cocoa.h>
 #import <VideoToolbox/VideoToolbox.h>
@@ -24,6 +25,8 @@ extern "C" {
 }
 
 #include <QtGlobal>
+
+#include <atomic>
 
 struct CscParams
 {
@@ -67,6 +70,10 @@ public:
           m_MetalLayer(nullptr),
           m_MetalDisplayLink(nullptr),
           m_DisplayLinkDelegate(nullptr),
+          m_DisplayLinkThread(nullptr),
+          m_DisplayLinkLock(SDL_CreateMutex()),
+          m_DisplayLinkStopping(false),
+          m_DisplayRefreshRate(0),
           m_LastMenuUpdate(0),
           m_FastDisplayLink(false),
           m_LatestUnrenderedFrame(nullptr),
@@ -86,6 +93,7 @@ public:
           m_OverlayPipelineState(nullptr),
           m_ShaderLibrary(nullptr),
           m_CommandQueue(nullptr),
+          m_LastCommandBuffer(nullptr),
           m_SwMappingTextures{},
           m_MetalView(nullptr),
           m_LastFrameWidth(-1),
@@ -109,6 +117,7 @@ public:
         av_frame_free(&m_LastFrame);
         SDL_DestroyCond(m_FrameReady);
         SDL_DestroyMutex(m_FrameLock);
+        SDL_DestroyMutex(m_DisplayLinkLock);
 
         if (m_HwContext != nullptr) {
             av_buffer_unref(&m_HwContext);
@@ -236,10 +245,9 @@ public:
             { { renderRect.x+renderRect.w, renderRect.y+renderRect.h, 0.0f, 1.0f }, { uMax, 0.0f } },
         };
 
-        [m_VideoVertexBuffer release];
         auto bufferOptions = MTLCPUCacheModeWriteCombined | MTLResourceStorageModeManaged;
-        m_VideoVertexBuffer = [m_MetalLayer.device newBufferWithBytes:verts length:sizeof(verts) options:bufferOptions];
-        if (!m_VideoVertexBuffer) {
+        id<MTLBuffer> newVertexBuffer = [m_MetalLayer.device newBufferWithBytes:verts length:sizeof(verts) options:bufferOptions];
+        if (!newVertexBuffer) {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                          "Failed to create video vertex buffer");
             return false;
@@ -249,8 +257,16 @@ public:
         m_LastFrameHeight = frame->height;
         m_LastTextureWidth = textureWidth;
         m_LastTextureHeight = textureHeight;
+
+        // The display link may be drawing right now
+        SDL_LockMutex(m_FrameLock);
+        id<MTLBuffer> oldVertexBuffer = m_VideoVertexBuffer;
+        m_VideoVertexBuffer = newVertexBuffer;
         m_LastDrawableWidth = drawableWidth;
         m_LastDrawableHeight = drawableHeight;
+        SDL_UnlockMutex(m_FrameLock);
+
+        [oldVertexBuffer release];
 
         return true;
     }
@@ -565,7 +581,8 @@ public:
 
     // Draws a part of an overlay with its lower edge at y
     void drawOverlayRows(id<MTLRenderCommandEncoder> renderEncoder, id<MTLTexture> texture,
-                         SDL_FRect renderRect, int firstRow, int rows, float y)
+                         SDL_FRect renderRect, int firstRow, int rows, float y,
+                         int drawableWidth, int drawableHeight)
     {
         if (rows <= 0) {
             return;
@@ -577,7 +594,7 @@ public:
         renderRect.h = rows;
 
         // Convert screen space to normalized device coordinates
-        StreamUtils::screenSpaceToNormalizedDeviceCoords(&renderRect, m_LastDrawableWidth, m_LastDrawableHeight);
+        StreamUtils::screenSpaceToNormalizedDeviceCoords(&renderRect, drawableWidth, drawableHeight);
 
         Vertex verts[] =
         {
@@ -601,7 +618,15 @@ public:
         return Session::get()->getOverlayManager().slide().visibleRows(slidingRows, SDL_max(0.0, secondsFromNow));
     }
 
-    // Caller frees frame after we return
+    // The next frame can reuse everything that this one needed after this returns
+    void waitForLastRender()
+    {
+        [m_LastCommandBuffer waitUntilCompleted];
+        [m_LastCommandBuffer release];
+        m_LastCommandBuffer = nullptr;
+    }
+
+    // Caller frees frame after we return, and calls waitForLastRender() before the next frame
     virtual void renderFrameIntoDrawable(AVFrame* frame, id<CAMetalDrawable> drawable, CFTimeInterval presentTime = 0)
     { @autoreleasepool {
         const auto trackedFrame = m_FrameTracker->startDrawing(frame->pkt_dts, CACurrentMediaTime());
@@ -639,11 +664,14 @@ public:
             for (size_t i = 0; i < planes; i++) {
                 [renderEncoder setFragmentTexture:CVMetalTextureGetTexture(cvMetalTextures[i]) atIndex:i];
             }
+            // We don't wait for the GPU, so keep the decoder from reusing the picture
+            CVPixelBufferRef pixBuf = CVPixelBufferRetain((CVPixelBufferRef)frame->data[3]);
             [commandBuffer addCompletedHandler:^(id<MTLCommandBuffer>) {
                 // Free textures after completion of rendering per CVMetalTextureCache requirements
                 for (size_t i = 0; i < planes; i++) {
                     CFRelease(cvMetalTextures[i]);
                 }
+                CVPixelBufferRelease(pixBuf);
             }];
         }
         else {
@@ -652,7 +680,15 @@ public:
             }
         }
         [renderEncoder setFragmentBuffer:m_CscParamsBuffer offset:0 atIndex:0];
+
+        // The render thread may replace these at any time.
+        // NB: The command buffer keeps a reference on everything that it uses.
+        SDL_LockMutex(m_FrameLock);
         [renderEncoder setVertexBuffer:m_VideoVertexBuffer offset:0 atIndex:0];
+        const int drawableWidth = m_LastDrawableWidth;
+        const int drawableHeight = m_LastDrawableHeight;
+        SDL_UnlockMutex(m_FrameLock);
+
         [renderEncoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
 
         // Now draw any overlays that are enabled
@@ -663,6 +699,9 @@ public:
             SDL_AtomicLock(&m_OverlayLock);
             overlayTexture = [m_OverlayTextures[i] retain];
             const int slideTop = i == Overlay::OverlayStreamMenu ? m_MenuSlideTop : (int)overlayTexture.height;
+            if (i == Overlay::OverlayStreamMenu) {
+                m_MenuChanged = false;
+            }
             SDL_AtomicUnlock(&m_OverlayLock);
 
             if (overlayTexture) {
@@ -675,11 +714,11 @@ public:
                 else if (i == Overlay::OverlayDebug) {
                     // Top left
                     renderRect.x = 0;
-                    renderRect.y = m_LastDrawableHeight - overlayTexture.height;
+                    renderRect.y = drawableHeight - overlayTexture.height;
                 }
                 else if (i == Overlay::OverlayStreamMenu) {
                     // Bottom center
-                    renderRect.x = (m_LastDrawableWidth - (int)overlayTexture.width) / 2;
+                    renderRect.x = (drawableWidth - (int)overlayTexture.width) / 2;
                     renderRect.y = 0;
                 }
 
@@ -692,8 +731,10 @@ public:
                 if (i == Overlay::OverlayStreamMenu) {
                     m_DrawnMenuRows = visibleRows;
                 }
-                drawOverlayRows(renderEncoder, overlayTexture, renderRect, 0, slideTop, renderRect.y + height - slideTop);
-                drawOverlayRows(renderEncoder, overlayTexture, renderRect, slideTop, visibleRows, renderRect.y);
+                drawOverlayRows(renderEncoder, overlayTexture, renderRect, 0, slideTop, renderRect.y + height - slideTop,
+                                drawableWidth, drawableHeight);
+                drawOverlayRows(renderEncoder, overlayTexture, renderRect, slideTop, visibleRows, renderRect.y,
+                                drawableWidth, drawableHeight);
 
                 [overlayTexture release];
             }
@@ -705,9 +746,7 @@ public:
         trackPresentation(m_FrameTracker, trackedFrame, commandBuffer, drawable);
         [commandBuffer presentDrawable:drawable];
         [commandBuffer commit];
-
-        // Wait for the command buffer to complete and free our CVMetalTextureCache references
-        [commandBuffer waitUntilCompleted];
+        m_LastCommandBuffer = [commandBuffer retain];
     }}
 
     // Caller frees frame after we return
@@ -775,6 +814,7 @@ public:
             }
 
             renderFrameIntoDrawable(frame, drawable);
+            waitForLastRender();
         }
     }}
 
@@ -902,6 +942,8 @@ public:
 
             // Allow tearing if V-Sync is off (also requires direct display path)
             m_MetalLayer.displaySyncEnabled = params->enableVsync;
+
+            m_DisplayRefreshRate = StreamUtils::getDisplayRefreshRate(m_Window);
         }
 
         return true;
@@ -917,21 +959,25 @@ public:
         }
 
         if (type == Overlay::OverlayStreamMenu) {
-            m_MenuChanged = true;
+            if (!isMenuAnimating()) {
+                // Only the main thread, where the menu runs, can ask for this
+                m_DisplayRefreshRate = StreamUtils::getDisplayRefreshRate(m_Window);
+            }
             m_LastMenuUpdate = SDL_GetTicks();
-            updateDisplayLinkRate();
+
+            SDL_LockMutex(m_DisplayLinkLock);
+            if (m_DisplayLinkThread != nullptr) {
+                m_DisplayLinkThread->perform(^{
+                    updateDisplayLinkRate();
+                });
+            }
+            SDL_UnlockMutex(m_DisplayLinkLock);
         }
-
-        SDL_AtomicLock(&m_OverlayLock);
-        auto oldTexture = m_OverlayTextures[type];
-        m_OverlayTextures[type] = nullptr;
-        SDL_AtomicUnlock(&m_OverlayLock);
-
-        [oldTexture release];
 
         // If the overlay is disabled, we're done
         if (!overlayEnabled) {
             SDL_FreeSurface(newSurface);
+            replaceOverlayTexture(type, nullptr);
             return;
         }
 
@@ -957,13 +1003,26 @@ public:
         SDL_FreeSurface(newSurface);
         newSurface = nullptr;
 
-        SDL_AtomicLock(&m_OverlayLock);
-        if (type == Overlay::OverlayStreamMenu) {
-            m_MenuSlideTop = Session::get()->getOverlayManager().getOverlaySlideTop(type);
-        }
-        m_OverlayTextures[type] = newTexture;
-        SDL_AtomicUnlock(&m_OverlayLock);
+        replaceOverlayTexture(type, newTexture);
     }}
+
+    // Takes ownership of the texture. The old one stays visible until this is called,
+    // because the display link can draw a picture at any time.
+    void replaceOverlayTexture(Overlay::OverlayType type, id<MTLTexture> newTexture)
+    {
+        const int slideTop = Session::get()->getOverlayManager().getOverlaySlideTop(type);
+
+        SDL_AtomicLock(&m_OverlayLock);
+        auto oldTexture = m_OverlayTextures[type];
+        m_OverlayTextures[type] = newTexture;
+        if (type == Overlay::OverlayStreamMenu) {
+            m_MenuSlideTop = slideTop;
+            m_MenuChanged = true;
+        }
+        SDL_AtomicUnlock(&m_OverlayLock);
+
+        [oldTexture release];
+    }
 
     virtual bool prepareDecoderContext(AVCodecContext* context, AVDictionary**) override
     {
@@ -985,28 +1044,49 @@ public:
                 return;
             }
 
+            // The main thread sends the input to the host, so the display link must not
+            // make it wait for the next frame.
+            RunLoopThread* thread = new RunLoopThread("MetalDisplayLink");
+            if (!thread->isRunning()) {
+                delete thread;
+                return;
+            }
+
             m_DisplayLinkDelegate = [[DisplayLinkDelegate alloc] initWithRenderer:this];
             m_MetalDisplayLink = [[CAMetalDisplayLink alloc] initWithMetalLayer:m_MetalLayer];
             m_MetalDisplayLink.preferredFrameLatency = 1.0f;
             m_MetalDisplayLink.preferredFrameRateRange = m_FrameRateRange;
             m_MetalDisplayLink.delegate = m_DisplayLinkDelegate;
-            [m_MetalDisplayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+            m_FastDisplayLink = false;
+            thread->perform(^{
+                [m_MetalDisplayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
+            });
+
+            SDL_LockMutex(m_DisplayLinkLock);
+            m_DisplayLinkThread = thread;
+            SDL_UnlockMutex(m_DisplayLinkLock);
         }
+    }
+
+    bool isMenuAnimating()
+    {
+        const Uint32 lastMenuUpdate = m_LastMenuUpdate;
+        return lastMenuUpdate != 0 && SDL_GetTicks() - lastMenuUpdate < 250;
     }
 
     // The display link follows the frame rate of the stream, which is too
     // slow for the animations of the stream menu.
-    // NB: The menu and the display link both use the main thread.
+    // NB: This is only called on the thread of the display link.
     void updateDisplayLinkRate()
     {
         if (@available(macOS 14, *)) {
-            const bool animating = m_LastMenuUpdate != 0 && SDL_GetTicks() - m_LastMenuUpdate < 250;
-            if (m_MetalDisplayLink == nullptr || animating == m_FastDisplayLink) {
+            const bool animating = isMenuAnimating();
+            if (animating == m_FastDisplayLink) {
                 return;
             }
             m_FastDisplayLink = animating;
 
-            const float displayRate = SDL_max(m_FrameRateRange.maximum, (float)StreamUtils::getDisplayRefreshRate(m_Window));
+            const float displayRate = SDL_max(m_FrameRateRange.maximum, (float)m_DisplayRefreshRate);
             m_MetalDisplayLink.preferredFrameRateRange =
                     animating ? CAFrameRateRangeMake(m_FrameRateRange.minimum, displayRate, displayRate) : m_FrameRateRange;
         }
@@ -1019,7 +1099,26 @@ public:
                 return;
             }
 
-            [m_MetalDisplayLink invalidate];
+            // No other thread can use the display link after this
+            SDL_LockMutex(m_DisplayLinkLock);
+            RunLoopThread* thread = m_DisplayLinkThread;
+            m_DisplayLinkThread = nullptr;
+            SDL_UnlockMutex(m_DisplayLinkLock);
+
+            // Don't let a callback wait for a frame that won't come
+            SDL_LockMutex(m_FrameLock);
+            m_DisplayLinkStopping = true;
+            SDL_UnlockMutex(m_FrameLock);
+            SDL_CondSignal(m_FrameReady);
+
+            // This waits for a callback that is still running, but the callback never
+            // waits for the main thread or the render thread.
+            thread->perform(^{
+                [m_MetalDisplayLink invalidate];
+            });
+            delete thread;
+            waitForLastRender();
+
             m_MetalDisplayLink.delegate = nullptr;
             [m_MetalDisplayLink release];
             m_MetalDisplayLink = nullptr;
@@ -1027,22 +1126,21 @@ public:
             [m_DisplayLinkDelegate release];
             m_DisplayLinkDelegate = nullptr;
 
-            // The Metal layer may change now, so don't draw this frame again
+            // The Metal layer may change now, so don't draw these frames anymore
             SDL_LockMutex(m_FrameLock);
+            av_frame_free(&m_LatestUnrenderedFrame);
             av_frame_free(&m_LastFrame);
+            m_DisplayLinkStopping = false;
             SDL_UnlockMutex(m_FrameLock);
         }
     }
 
     bool hasDisplayLink()
     {
-        if (@available(macOS 14, *)) {
-            if (m_MetalDisplayLink != nullptr) {
-                return true;
-            }
-        }
-
-        return false;
+        SDL_LockMutex(m_DisplayLinkLock);
+        const bool result = m_DisplayLinkThread != nullptr;
+        SDL_UnlockMutex(m_DisplayLinkLock);
+        return result;
     }
 
     int getDecoderColorspace() override
@@ -1114,15 +1212,18 @@ public:
     }
 
     // Whether the stream menu looks different at that time than in the last picture.
-    // NB: The menu and the display link both use the main thread.
+    // NB: This is only called on the thread of the display link.
     bool isMenuRedrawNeeded(CFTimeInterval presentTime)
     {
-        if (m_MenuChanged) {
-            return true;
-        }
-
+        SDL_AtomicLock(&m_OverlayLock);
+        const bool changed = m_MenuChanged;
         id<MTLTexture> texture = m_OverlayTextures[Overlay::OverlayStreamMenu];
         const int slidingRows = texture != nullptr ? (int)texture.height - m_MenuSlideTop : 0;
+        SDL_AtomicUnlock(&m_OverlayLock);
+
+        if (changed) {
+            return true;
+        }
         return slidingRows > 0 && visibleMenuRows(slidingRows, presentTime) != m_DrawnMenuRows;
     }
 
@@ -1134,16 +1235,25 @@ public:
         unhandledStateFlags &= ~WINDOW_STATE_CHANGE_SIZE;
 
         // We can handle monitor changes
+        if (unhandledStateFlags & WINDOW_STATE_CHANGE_DISPLAY) {
+            m_DisplayRefreshRate = StreamUtils::getDisplayRefreshRate(m_Window);
+        }
         unhandledStateFlags &= ~WINDOW_STATE_CHANGE_DISPLAY;
 
         // If nothing is left, we handled everything
         return unhandledStateFlags == 0;
     }
 
+    // Called by the display link on its own thread. This must never wait for the main thread
+    // or the render thread, because both wait for it in stopDisplayLink().
     void renderLatestFrameOnDrawable(id<CAMetalDrawable> drawable, CFTimeInterval targetTimestamp,
                                      CFTimeInterval presentTime)
     {
         AVFrame* frame = nullptr;
+
+        // Never have more than one frame on the GPU, so that no queue can build up. Waiting for
+        // the last one before we choose the next one makes sure that we get the latest.
+        waitForLastRender();
 
         const bool menuRedrawNeeded = isMenuRedrawNeeded(presentTime);
         if (menuRedrawNeeded) {
@@ -1161,6 +1271,10 @@ public:
 
         // Wait for a new frame to be ready
         SDL_LockMutex(m_FrameLock);
+        if (m_DisplayLinkStopping) {
+            SDL_UnlockMutex(m_FrameLock);
+            return;
+        }
         if (m_LatestUnrenderedFrame != nullptr || SDL_CondWaitTimeout(m_FrameReady, m_FrameLock, waitTimeMs) == 0) {
             frame = m_LatestUnrenderedFrame;
             m_LatestUnrenderedFrame = nullptr;
@@ -1177,7 +1291,6 @@ public:
 
         // Render a frame if we got one in time, or if the menu needs it
         if (frame != nullptr) {
-            m_MenuChanged = false;
             renderFrameIntoDrawable(frame, drawable, presentTime);
             av_frame_free(&frame);
         }
@@ -1190,13 +1303,17 @@ private:
     CAMetalLayer* m_MetalLayer;
     CAMetalDisplayLink* m_MetalDisplayLink API_AVAILABLE(macos(14.0));
     DisplayLinkDelegate* m_DisplayLinkDelegate;
+    RunLoopThread* m_DisplayLinkThread; // Protected by m_DisplayLinkLock
+    SDL_mutex* m_DisplayLinkLock;
+    bool m_DisplayLinkStopping; // Protected by m_FrameLock
     CAFrameRateRange m_FrameRateRange;
-    Uint32 m_LastMenuUpdate;
+    std::atomic<int> m_DisplayRefreshRate;
+    std::atomic<Uint32> m_LastMenuUpdate;
     bool m_FastDisplayLink;
     AVFrame* m_LatestUnrenderedFrame;
     AVFrame* m_LastFrame;
-    bool m_MenuChanged;
-    int m_MenuSlideTop;
+    bool m_MenuChanged; // Protected by m_OverlayLock
+    int m_MenuSlideTop; // Protected by m_OverlayLock
     int m_DrawnMenuRows;
     SDL_mutex* m_FrameLock;
     SDL_cond* m_FrameReady;
@@ -1210,6 +1327,7 @@ private:
     id<MTLRenderPipelineState> m_OverlayPipelineState;
     id<MTLLibrary> m_ShaderLibrary;
     id<MTLCommandQueue> m_CommandQueue;
+    id<MTLCommandBuffer> m_LastCommandBuffer;
     id<MTLTexture> m_SwMappingTextures[MAX_VIDEO_PLANES];
     SDL_MetalView m_MetalView;
     int m_LastFrameWidth;
