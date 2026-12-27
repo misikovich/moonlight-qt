@@ -1,0 +1,27 @@
+--- a/app/gui/console/PcCard.qml
++++ b/app/gui/console/PcCard.qml
+@@ -28,7 +28,7 @@
+     // Come in one after another
+     opacity: 0
+     transform: [
+-        Translate { x: 90 * Theme.u * Motion.entranceX * card.drop; y: 26 * Theme.u * Motion.entranceY * card.drop },
++        Translate { x: 90 * Theme.u * Motion.entranceX * card.drop; y: Motion.entranceY * card.offset },
+         Scale {
+             origin.x: card.width / 2
+             origin.y: card.width / 2
+@@ -39,6 +39,7 @@
+ 
+     // How far below its place it still is, from 1 to 0. See the tiles in AppView.
+     property real drop: 1
++    property real offset: 26 * Theme.u
+ 
+     readonly property int replay: Motion.replayCount
+     onReplayChanged: entrance.restart()
+@@ -51,6 +52,7 @@
+         PauseAnimation { duration: Motion.ms.cardDelay + Motion.ms.cardStagger * Math.min(card.order, 6) }
+         ParallelAnimation {
+             NumberAnimation { target: card; property: "opacity"; to: 1; duration: Motion.ms.cardFade; easing.bezierCurve: Motion.curve.cardFade }
++            NumberAnimation { target: card; property: "offset"; to: 0; duration: Motion.ms.cardMove; easing.bezierCurve: Motion.curve.cardMove }
+             NumberAnimation { target: card; property: "drop"; to: 0; duration: Motion.ms.cardMove; easing.bezierCurve: Motion.curve.cardMove }
+         }
+     }

@@ -1,0 +1,13 @@
+--- a/app/streaming/streammenu.cpp
++++ b/app/streaming/streammenu.cpp
+@@ -919,10 +919,6 @@
+     {
+         // On X11, SDL can report very short clicks (like taps on a touchpad)
+         // twice in a row. Nobody clicks again within a few milliseconds.
+-        if (m_LastMouseUp != 0 && event.button.timestamp - m_LastMouseUp < 10) {
+-            return Action::None;
+-        }
+-
+         if (event.button.button == SDL_BUTTON_RIGHT) {
+             return navigate(NavBack);
+         }

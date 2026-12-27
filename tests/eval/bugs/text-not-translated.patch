@@ -1,0 +1,11 @@
+--- a/app/gui/AppView.qml
++++ b/app/gui/AppView.qml
+@@ -560,7 +560,7 @@
+         NavigableMenuItem {
+             checkable: true
+             checked: !!appMenu.app && appMenu.app.hidden
+-            text: qsTr("Hide Game")
++            text: qsTr("Hide This Game")
+             enabled: !!appMenu.app && (appMenu.app.hidden || (!appMenu.app.running && !appMenu.app.directLaunch))
+             onTriggered: appModel.setAppHidden(appMenu.app.row, !appMenu.app.hidden)
+ 

@@ -1,0 +1,27 @@
+--- a/app/gui/AppView.qml
++++ b/app/gui/AppView.qml
+@@ -341,7 +341,7 @@
+                 opacity: 0
+                 scale: tileMouse.pressed ? 0.95 : 1
+                 transform: [
+-                    Translate { x: 90 * Theme.u * Motion.entranceX * tileBody.drop; y: 44 * Theme.u * Motion.entranceY * tileBody.drop },
++                    Translate { x: 90 * Theme.u * Motion.entranceX * tileBody.drop; y: Motion.entranceY * tileBody.offset },
+                     Scale {
+                         origin.x: tileBody.width / 2
+                         origin.y: tileBody.width / 2
+@@ -353,6 +353,7 @@
+                 // How far below its place it still is, from 1 to 0. The animation can't set
+                 // the distance itself, because resizing the window would then reset it.
+                 property real drop: 1
++                property real offset: 44 * Theme.u
+ 
+                 Behavior on scale { NumberAnimation { duration: Motion.ms.press; easing.bezierCurve: Motion.curve.press } }
+ 
+@@ -367,6 +368,7 @@
+                     PauseAnimation { duration: Motion.ms.tileDelay + Motion.ms.tileStagger * Math.min(index, 8) }
+                     ParallelAnimation {
+                         NumberAnimation { target: tileBody; property: "opacity"; to: 1; duration: Motion.ms.tileFade; easing.bezierCurve: Motion.curve.tileFade }
++                        NumberAnimation { target: tileBody; property: "offset"; to: 0; duration: Motion.ms.tileMove; easing.bezierCurve: Motion.curve.tileMove }
+                         NumberAnimation { target: tileBody; property: "drop"; to: 0; duration: Motion.ms.tileMove; easing.bezierCurve: Motion.curve.tileMove }
+                     }
+                 }

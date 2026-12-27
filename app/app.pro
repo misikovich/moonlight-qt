@@ -14,7 +14,7 @@ include(../globaldefs.pri)
 # Since this binds the app against the Qt runtime version, we will only
 # do this for Windows and Mac (when disable-prebuilts is not defined),
 # since they always ship with the matching build of the Qt runtime.
-!disable-prebuilts {
+!disable-prebuilts:!ci-tests {
     win32|macx {
         CONFIG(release, debug|release) {
             CONFIG += qtquickcompiler
@@ -26,6 +26,12 @@ include(../globaldefs.pri)
 # Use "CONFIG+=motion-tools" to get them in a release build.
 CONFIG(debug, debug|release)|motion-tools {
     DEFINES += MOTION_TOOLS
+}
+
+ci-tests {
+    QT += testlib
+    DEFINES += MOONLIGHT_CI_TESTS
+    SOURCES += ../tests/client.cpp ../tests/regressions.cpp
 }
 
 TEMPLATE = app
@@ -217,6 +223,7 @@ SOURCES += \
     gui/sdlgamepadkeynavigation.cpp \
     streaming/video/overlaymanager.cpp \
     streaming/video/overlayslide.cpp \
+    streaming/video/latencystats.cpp \
     backend/systemproperties.cpp \
     wm.cpp
 
@@ -242,6 +249,7 @@ HEADERS += \
     cli/startstream.h \
     settings/streamingpreferences.h \
     streaming/input/input.h \
+    streaming/input/inputdelay.h \
     streaming/session.h \
     streaming/streammenu.h \
     streaming/streamfade.h \
@@ -263,6 +271,7 @@ HEADERS += \
     gui/sdlgamepadkeynavigation.h \
     streaming/video/overlaymanager.h \
     streaming/video/overlayslide.h \
+    streaming/video/latencystats.h \
     backend/systemproperties.h
 
 # Platform-specific renderers and decoders
@@ -371,10 +380,13 @@ libplacebo {
         streaming/video/ffmpeg-renderers/plvk.cpp \
         streaming/video/ffmpeg-renderers/plvk_c.c
     HEADERS += \
-        streaming/video/ffmpeg-renderers/plvk.h
+        streaming/video/ffmpeg-renderers/plvk.h \
+        streaming/video/ffmpeg-renderers/plvk_latency.h
 
     macx {
-        SOURCES += streaming/video/ffmpeg-renderers/plvk_objc.mm
+        SOURCES += \
+            streaming/video/ffmpeg-renderers/plvk_objc.mm \
+            streaming/video/ffmpeg-renderers/plvk_latency.mm
     }
 }
 config_EGL {
@@ -436,10 +448,13 @@ macx {
     SOURCES += \
         streaming/video/ffmpeg-renderers/vt_base.mm \
         streaming/video/ffmpeg-renderers/vt_avsamplelayer.mm \
-        streaming/video/ffmpeg-renderers/vt_metal.mm
+        streaming/video/ffmpeg-renderers/vt_metal.mm \
+        streaming/video/ffmpeg-renderers/vt_latency.mm \
+        streaming/input/inputdelay.mm
 
     HEADERS += \
-        streaming/video/ffmpeg-renderers/vt.h
+        streaming/video/ffmpeg-renderers/vt.h \
+        streaming/video/ffmpeg-renderers/vt_latency.h
 }
 discord-rpc {
     message(Discord integration enabled)
