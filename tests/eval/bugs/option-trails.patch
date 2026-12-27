@@ -1,0 +1,35 @@
+--- a/app/gui/console/Segmented.qml
++++ b/app/gui/console/Segmented.qml
+@@ -54,24 +54,21 @@ Rectangle {
+ 
+     Rectangle {
+         id: thumb
++        readonly property int index: Math.max(0, segmented.currentIndex)
+ 
+-        // Moves from option to option. The animation can't set the place and the width
+-        // themselves, because resizing the window would then start it.
+-        property real position: Math.max(0, segmented.currentIndex)
+-        readonly property int index: Math.max(0, Math.min(segmented.cells.length - 2, Math.floor(position)))
+-        readonly property real between: position - index
+-        readonly property real cell: segmented.cells[index] || 0
+-        readonly property real nextCell: segmented.cells[index + 1] || cell
+-
+-        x: segmented.cellStart(index) + between * cell
++        x: segmented.cellStart(index)
+         y: segmented.gap
+-        width: cell + between * (nextCell - cell)
++        width: segmented.cells[index] || 0
+         height: segmented.height - 2 * segmented.gap
+         radius: segmented.radius - segmented.gap
+         color: Theme.accent
+         opacity: segmented.currentIndex >= 0 ? 1 : 0
+ 
+-        Behavior on position {
++        Behavior on x {
++            enabled: segmented.visible && segmented.opacity > 0.5
++            NumberAnimation { duration: Motion.ms.segment; easing.bezierCurve: Motion.curve.segment }
++        }
++        Behavior on width {
+             enabled: segmented.visible && segmented.opacity > 0.5
+             NumberAnimation { duration: Motion.ms.segment; easing.bezierCurve: Motion.curve.segment }
+         }

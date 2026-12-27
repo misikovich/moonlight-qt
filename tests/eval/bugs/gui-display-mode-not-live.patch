@@ -1,0 +1,10 @@
+--- a/app/gui/main.qml
++++ b/app/gui/main.qml
+@@ -80,7 +80,6 @@ ApplicationWindow {
+ 
+     Component.onCompleted: {
+         applyDisplayMode()
+-        StreamingPreferences.uiDisplayModeChanged.connect(displayModeTimer.restart)
+ 
+         if (isGuiLaunch) {
+             // Display any modal dialogs for configuration warnings

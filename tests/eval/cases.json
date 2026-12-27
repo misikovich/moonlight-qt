@@ -232,15 +232,88 @@
       "variant_of": "status-text-flashes",
       "test": "statusTextSkipsShortStages",
       "because": "Waited to say"
+    },
+    {
+      "id": "gui-display-mode-not-live",
+      "kind": "state",
+      "bug": "Changing the GUI display mode in Settings did nothing until a restart.",
+      "test": "displayModeWaitsForTheLastChoice",
+      "because": "Not applied"
+    },
+    {
+      "id": "gui-display-mode-at-once",
+      "kind": "state",
+      "bug": "The GUI display mode changes while the user is still going through the options.",
+      "variant_of": "gui-display-mode-not-live",
+      "test": "displayModeWaitsForTheLastChoice",
+      "because": "Applied after"
+    },
+    {
+      "id": "category-trails",
+      "kind": "layout",
+      "bug": "The highlight of the settings category trailed behind when the window was resized.",
+      "test": "nothingTrailsWhenResized",
+      "because": "Trailed behind"
+    },
+    {
+      "id": "option-trails",
+      "kind": "layout",
+      "bug": "The highlight of the chosen option trailed behind when the window was resized.",
+      "test": "nothingTrailsWhenResized",
+      "because": "Trailed behind"
+    },
+    {
+      "id": "open-row-trails",
+      "kind": "layout",
+      "bug": "An open row of the settings kept its old height for a while when the window was resized.",
+      "test": "nothingTrailsWhenResized",
+      "because": "Trailed behind"
+    },
+    {
+      "id": "switch-trails",
+      "kind": "layout",
+      "bug": "The knobs of the switches trailed behind when the window was resized.",
+      "test": "nothingTrailsWhenResized",
+      "because": "Trailed behind"
+    },
+    {
+      "id": "pcs-trail",
+      "kind": "layout",
+      "bug": "The PCs on the start screen and their ring trailed behind when the window was resized.",
+      "test": "nothingTrailsWhenResized",
+      "because": "Trailed behind"
+    },
+    {
+      "id": "game-ring-trails",
+      "kind": "layout",
+      "bug": "The ring around the selected game trailed behind when the window was resized.",
+      "test": "nothingTrailsWhenResized",
+      "because": "Trailed behind"
+    },
+    {
+      "id": "pc-menu-trails",
+      "kind": "layout",
+      "bug": "The PC menu trailed behind when the window was resized.",
+      "test": "nothingTrailsWhenResized",
+      "because": "Trailed behind"
+    },
+    {
+      "id": "category-jumps",
+      "kind": "motion",
+      "bug": "The highlight of the settings category jumps to another one without an animation.",
+      "variant_of": "category-trails",
+      "test": "changesAreAnimated",
+      "because": "Category"
+    },
+    {
+      "id": "settings-lose-their-place",
+      "kind": "layout",
+      "bug": "Settings that were scrolled down ended up higher after the window was resized.",
+      "test": "settingsKeepTheirPlaceWhenResized",
+      "because": "Lost its place"
     }
   ],
   "gaps": [
-    {
-      "id": "gui-display-mode-not-live",
-      "kind": "open bug",
-      "bug": "Changing the GUI display mode in Settings does nothing until a restart.",
-      "why": "Fixed in pull request 10. Add a case when it is merged."
-    },
     {
       "id": "pacer-crash-at-1-fps",
       "kind": "open bug",

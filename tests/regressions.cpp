@@ -153,6 +153,48 @@ private:
         return QTest::qWaitFor([this] { return onPage("computerUuid"); });
     }
 
+    // Everything that is visible, and where it is drawn
+    QHash<QQuickItem*, QRectF> places()
+    {
+        QHash<QQuickItem*, QRectF> found;
+        QList<QQuickItem*> items;
+        collect(ui->contentItem(), [](QQuickItem* item) { return item->isVisible() && item->opacity() > 0; }, items);
+        for (QQuickItem* item : items) {
+            // The icon of a PC that is searched for pulses all the time
+            if (!QByteArray(item->metaObject()->className()).startsWith("Icon_"))
+                found.insert(item, item->mapRectToItem(ui->contentItem(), item->boundingRect()));
+        }
+        return found;
+    }
+
+    // Waits for all animations of places and sizes to end
+    bool comesToRest()
+    {
+        auto before = places();
+        return QTest::qWaitFor([&] {
+            QTest::qWait(100);
+            const auto now = places();
+            const bool same = now == before;
+            before = now;
+            return same;
+        });
+    }
+
+    // Opens the last row with options on the current page of the settings
+    QQuickItem* openRow()
+    {
+        QQuickItem* last = nullptr;
+        for (QQuickItem* row : withProperty(page(), "valueText")) {
+            if (row->isVisible() && row->isEnabled() && !row->property("grid").toBool())
+                last = row;
+        }
+        if (last) {
+            last->forceActiveFocus();
+            last->setProperty("open", true);
+        }
+        return last;
+    }
+
     void goHome()
     {
         QMetaObject::invokeMethod(byId("pcPanel"), "close");
@@ -475,6 +517,161 @@ private slots:
         QTest::qWait(200);
         QVERIFY2(allInPlace(), "Moved by the new size");
         QVERIFY2(qAbs(withProperty(page(), "asleep").first()->width() - 1.5 * width) < 2, "Kept the old size");
+    }
+
+    // Animations of places and sizes in pixels also ran when the window was resized, so parts of
+    // the page trailed behind the rest. The first frame with a new size has to be right already.
+    void nothingTrailsWhenResized_data()
+    {
+        QTest::addColumn<QString>("where");
+        for (const char* where : {"home", "shelf", "settings", "panel", "add"})
+            QTest::newRow(where) << where;
+    }
+
+    void nothingTrailsWhenResized()
+    {
+        QFETCH(QString, where);
+        if (where == "home") {
+            page()->setProperty("selectedIndex", 1);
+        }
+        else if (where == "shelf") {
+            QVERIFY(openShelf());
+            QTRY_COMPARE(withProperty(page(), "appId").size(), 3);
+            QTest::keyClick(ui, Qt::Key_Right);
+            QTest::qWait(400); // The ring only moves with the tiles after a while
+        }
+        else if (where == "settings") {
+            QTest::keyClick(ui, Qt::Key_S);
+            QTRY_VERIFY(onPage("shownCategory"));
+            evaluate("stackView.currentItem.selectCategory(1)");
+            QTRY_COMPARE(page()->property("shownCategory").toInt(), 1);
+            QQuickItem* row = openRow();
+            QVERIFY(row);
+            row->setProperty("cursor", 1);
+        }
+        else {
+            QVERIFY(QMetaObject::invokeMethod(byId("pcPanel"), where == "add" ? "openAdd" : "open"));
+        }
+
+        for (const QSize& size : {QSize(1710, 1007), QSize(1280, 720)}) {
+            QVERIFY(comesToRest());
+            resize(size.width(), size.height());
+            ui->grabWindow(); // Draws a frame
+            const auto first = places();
+            QVERIFY(comesToRest());
+            const auto last = places();
+            QStringList moved;
+            for (auto it = first.cbegin(); it != first.cend(); ++it) {
+                const QRectF a = it.value(), b = last.value(it.key(), a);
+                if (qMax(qMax(qAbs(a.left() - b.left()), qAbs(a.right() - b.right())),
+                         qMax(qAbs(a.top() - b.top()), qAbs(a.bottom() - b.bottom()))) > 1.5)
+                    moved.append(it.key()->metaObject()->className());
+            }
+            QVERIFY2(moved.isEmpty(), qPrintable("Trailed behind: " + moved.join(", ")));
+        }
+    }
+
+    // Settings that were scrolled down ended up higher after the window was resized
+    void settingsKeepTheirPlaceWhenResized()
+    {
+        QTest::keyClick(ui, Qt::Key_S);
+        QTRY_VERIFY(onPage("shownCategory"));
+        const auto lists = ofType(page(), "QQuickFlickable");
+        QVERIFY(!lists.isEmpty());
+        QQuickItem* list = lists.first();
+        const auto limit = [=] { return list->property("contentHeight").toReal() - list->height(); };
+        QTRY_VERIFY(limit() > 100);
+        const qreal place = qRound(limit());
+        list->setProperty("contentY", place);
+        for (const QSize& size : {QSize(1710, 1007), QSize(1280, 720)}) {
+            resize(size.width(), size.height());
+            QVERIFY(comesToRest());
+            const qreal scale = qMin(size.width() / 1280.0, size.height() / 720.0);
+            const qreal wanted = qMin(place * scale, limit()), is = list->property("contentY").toReal();
+            QVERIFY2(qAbs(is - wanted) < 2, qPrintable(QString("Lost its place: %1 instead of %2").arg(is).arg(wanted)));
+        }
+    }
+
+    // What the user changes still has to move there, instead of being there at once
+    void changesAreAnimated()
+    {
+        const auto animated = [](QObject* item, const char* property, const std::function<void()>& change) {
+            const qreal before = item->property(property).toReal();
+            change();
+            const qreal first = item->property(property).toReal();
+            return qAbs(first - before) < 1 &&
+                   QTest::qWaitFor([=] { return qAbs(item->property(property).toReal() - before) > 2; });
+        };
+
+        page()->setProperty("selectedIndex", 0);
+        QVERIFY(comesToRest());
+        QQuickItem* ring = nullptr;
+        for (QQuickItem* item : withProperty(page(), "position")) {
+            if (!item->property("order").isValid())
+                ring = item;
+        }
+        QVERIFY(ring);
+        QVERIFY2(animated(ring, "x", [=] { page()->setProperty("selectedIndex", 1); }), "Ring");
+
+        QTest::keyClick(ui, Qt::Key_S);
+        QTRY_VERIFY(onPage("shownCategory"));
+        const auto marks = withProperty(page(), "position");
+        QVERIFY(!marks.isEmpty());
+        QVERIFY2(animated(marks.first(), "y", [=] { evaluate("stackView.currentItem.selectCategory(1)"); }), "Category");
+        QTRY_COMPARE(page()->property("shownCategory").toInt(), 1);
+        QVERIFY(comesToRest());
+
+        QQuickItem* row = nullptr;
+        for (QQuickItem* item : withProperty(page(), "valueText")) {
+            if (item->isVisible() && item->isEnabled())
+                row = item;
+        }
+        QVERIFY(row);
+        QVERIFY2(animated(row, "height", [=] { openRow(); }), "Row");
+        row->setProperty("cursor", 0);
+        QVERIFY(comesToRest());
+        const auto thumbs = withProperty(row, "nextCell");
+        QVERIFY(!thumbs.isEmpty());
+        QVERIFY2(animated(thumbs.first(), "x", [=] { row->setProperty("cursor", 2); }), "Option");
+
+        const auto knobs = withProperty(page(), "stretch");
+        QVERIFY(!knobs.isEmpty());
+        QQuickItem* toggle = knobs.first()->parentItem();
+        QVERIFY2(animated(knobs.first(), "x", [=] { toggle->setProperty("checked", !toggle->property("checked").toBool()); }), "Switch");
+
+        goHome();
+        QObject* panel = byId("pcPanel");
+        panel->setProperty("page", "list");
+        QVERIFY(QMetaObject::invokeMethod(panel, "open"));
+        QTRY_VERIFY(panel->property("opened").toBool());
+        QVERIFY2(animated(panel, "width", [=] { QMetaObject::invokeMethod(panel, "openAdd"); }), "PC menu");
+    }
+
+    // A new display mode did nothing until a restart. Now it waits until the choice is made.
+    void displayModeWaitsForTheLastChoice()
+    {
+        const auto pick = [this](const char* mode) {
+            evaluate(QString("StreamingPreferences.uiDisplayMode = StreamingPreferences.%1").arg(mode));
+        };
+        QCOMPARE(ui->visibility(), QWindow::Windowed);
+
+        // Without a desktop, such as on Linux in CI, every mode is fullscreen
+        QElapsedTimer sinceChoice;
+        QList<qint64> changes;
+        QObject watch;
+        connect(ui, &QWindow::visibilityChanged, &watch, [&] { changes.append(sinceChoice.elapsed()); });
+        sinceChoice.start();
+        pick("UI_MAXIMIZED");
+        QTest::qWait(300);
+        sinceChoice.start();
+        pick("UI_FULLSCREEN");
+        QVERIFY2(QTest::qWaitFor([&] { return ui->visibility() == QWindow::FullScreen; }, 5000), "Not applied");
+        // Qt lets timers fire up to 5% early
+        QVERIFY2(changes.first() >= 900, qPrintable(QString("Applied after %1 ms").arg(changes.first())));
+        QCOMPARE(changes.size(), 1);
+
+        disconnect(ui, nullptr, &watch, nullptr);
+        ui->showNormal();
     }
 
     // Two resolutions looked the same because their labels were cut off
