@@ -11,170 +11,62 @@ on:
         type: string
 
 jobs:
+  dependencies:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [sdl, video, graphics, openssl]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ci
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: ${{ matrix.group }}.tar
+          key: jammy-${{ matrix.group }}-${{ hashFiles('scripts/ci/appimage-*.sh', format('scripts/ci/{0}.sh', matrix.group)) }}
+      - name: Build pinned libraries
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          bash scripts/ci/appimage-env.sh
+          sudo pip3 install meson
+          bash scripts/ci/appimage-deps.sh ${{ matrix.group }}
+      # Tar preserves shared-library symlinks and executable permissions.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: appimage-${{ matrix.group }}
+          path: ${{ matrix.group }}.tar
+          retention-days: 1
+          if-no-files-found: error
+
   build:
+    needs: dependencies
+    runs-on: ubuntu-22.04
     env:
       CI_VERSION: ${{ inputs.ci_version }}
-    runs-on: ubuntu-22.04
-
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
-          submodules: 'recursive'
-          fetch-depth: 1
-
-      - name: Setup environment
-        run: |
-          wget -qO - https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo apt-key add -
-          sudo wget -qO /etc/apt/sources.list.d/lunarg-vulkan-1.4.313-jammy.list https://packages.lunarg.com/vulkan/1.4.313/lunarg-vulkan-1.4.313-jammy.list
-          sudo apt update
-          sudo apt install -y qt6-base-dev qt6-declarative-dev libqt6svg6-dev qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts \
-            qml6-module-qtqml-workerscript qml6-module-qtquick-window qml6-module-qtquick python3-pip nasm libgbm-dev libdrm-dev libfreetype-dev libasound2-dev \
-            libdbus-1-dev libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libglu1-mesa-dev libibus-1.0-dev libpulse-dev libudev-dev libx11-dev libxcursor-dev \
-            libxext-dev libxi-dev libxinerama-dev libxkbcommon-dev libxrandr-dev libxss-dev libxt-dev libxv-dev libxxf86vm-dev libxcb-dri3-dev libx11-xcb-dev \
-            libxfixes-dev libxtst-dev wayland-protocols libopus-dev libvdpau-dev libgl-dev libpipewire-0.3-dev liburing-dev libexpat1-dev vulkan-sdk cmake
-          sudo pip3 install meson
-          mkdir -p dep_root/{bin,include,lib}
-          echo "DEP_ROOT=$PWD/dep_root" >> "${GITHUB_ENV}"
-          echo "$PWD/dep_root/bin" >> "${GITHUB_PATH}"
-
-      - name: Checkout libusb
-        uses: actions/checkout@v7
+          submodules: recursive
+      - uses: actions/download-artifact@v8
         with:
-          repository: libusb/libusb
-          ref: v1.0.30
-          path: deps/libusb
-
-      - name: Build libusb
-        working-directory: deps/libusb
+          pattern: appimage-*
+          merge-multiple: true
+          path: deps
+      - name: Install build dependencies
         run: |
-          ./bootstrap.sh
-          ./configure --disable-static
-          make -j$(nproc)
-          sudo make install
+          bash scripts/ci/appimage-env.sh
+          for group in sdl video graphics openssl; do
+            sudo tar -C /usr/local -xf "deps/$group.tar"
+          done
           sudo ldconfig
-
-      - name: Checkout SDL3
-        uses: actions/checkout@v7
+          mkdir -p dep_root/bin
+          echo "$PWD/dep_root/bin" >> "$GITHUB_PATH"
+      - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
-          repository: libsdl-org/SDL
-          ref: e02f6860c2290c527e01edbcd0647add4863ab33
-          path: deps/SDL
-
-      - name: Build SDL3
-        working-directory: deps/SDL
-        run: |
-          cmake -DSDL_KMSDRM=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_INSTALL_DOCS=OFF -DSDL_HIDAPI_LIBUSB=ON -DSDL_HIDAPI_LIBUSB_SHARED=ON -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -S . -B build
-          grep -rqE '#define[[:space:]]+SDL_LIBUSB_DYNAMIC[[:space:]]+"libusb-1\.0\.so\.0"' build/include-config-*
-          cmake --build build -j
-          sudo cmake --install build
-
-      - name: Checkout sdl2-compat
-        uses: actions/checkout@v7
-        with:
-          repository: libsdl-org/sdl2-compat
-          ref: 70eb2f9ca687eefa25400b2d1cca5c7a835da98f
-          path: deps/sdl2-compat
-
-      - name: Build sdl2-compat
-        working-directory: deps/sdl2-compat
-        run: |
-          cmake -DSDL2COMPAT_TESTS=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -S . -B build
-          cmake --build build -j
-          sudo cmake --install build
-
-      - name: Checkout SDL_ttf
-        uses: actions/checkout@v7
-        with:
-          repository: libsdl-org/SDL_ttf
-          ref: a883e490e30fb44a5336ea3dcb990c6982c5216f
-          path: deps/SDL_ttf
-          submodules: 'recursive'
-
-      - name: Build SDL_ttf
-        working-directory: deps/SDL_ttf
-        run: |
-          ./autogen.sh
-          ./configure
-          make -j$(nproc)
-          sudo make install
-
-      - name: Checkout libva
-        uses: actions/checkout@v7
-        with:
-          repository: intel/libva
-          ref: 2.24.1
-          path: deps/libva
-
-      - name: Build libva
-        working-directory: deps/libva
-        run: |
-          ./autogen.sh
-          ./configure --enable-x11=yes --enable-glx=no --enable-drm=no --enable-wayland=no
-          make -j$(nproc)
-          sudo make install
-
-      - name: Checkout libplacebo
-        uses: actions/checkout@v7
-        with:
-          repository: haasn/libplacebo
-          ref: v7.387.0
-          path: deps/libplacebo
-          submodules: 'recursive'
-
-      - name: Build libplacebo
-        working-directory: deps/libplacebo
-        run: |
-          meson setup build -Dvulkan=enabled -Dopengl=disabled -Ddemos=false
-          ninja -C build
-          sudo ninja install -C build
-
-      - name: Build dav1d
-        working-directory: deps
-        env:
-          DAV1D_VER: 1.5.5
-        run: |
-          git clone --branch $DAV1D_VER --depth 1 https://github.com/videolan/dav1d.git
-          pushd dav1d
-          meson setup build -Ddefault_library=static -Dbuildtype=release -Denable_tools=false -Denable_tests=false
-          ninja -C build
-          sudo ninja install -C build
-          popd
-
-      - name: Checkout FFmpeg
-        uses: actions/checkout@v7
-        with:
-          repository: FFmpeg/FFmpeg
-          ref: n9.1
-          path: deps/FFmpeg
-
-      - name: Build FFmpeg
-        working-directory: deps/FFmpeg
-        run: |
-          ./configure --enable-pic --enable-lto --disable-static --enable-shared --disable-all --disable-autodetect \
-            --enable-avcodec --enable-avformat --enable-swscale \
-            --enable-decoder=h264 --enable-decoder=hevc --enable-decoder=av1 \
-            --enable-vaapi --enable-hwaccel=h264_vaapi --enable-hwaccel=hevc_vaapi --enable-hwaccel=av1_vaapi \
-            --enable-vdpau --enable-hwaccel=h264_vdpau  --enable-hwaccel=hevc_vdpau --enable-hwaccel=av1_vdpau \
-            --enable-libdrm --enable-vulkan --enable-hwaccel=h264_vulkan --enable-hwaccel=hevc_vulkan --enable-hwaccel=av1_vulkan \
-            --enable-libdav1d --enable-decoder=libdav1d
-          make -j$(nproc)
-          sudo make install
-
-      - name: Checkout OpenSSL
-        uses: actions/checkout@v7
-        with:
-          repository: openssl/openssl
-          ref: openssl-3.5.10
-          path: deps/openssl
-
-      - name: Build OpenSSL
-        working-directory: deps/openssl
-        run: |
-          ./Configure --prefix=/usr/local --openssldir=/etc/ssl --libdir=lib shared \
-            no-tests no-apps no-docs no-legacy no-module no-autoload-config
-          make -j$(nproc)
-          sudo make install_sw
+          key: appimage-jammy
+          max-size: 750M
 
       - name: Install linuxdeploy
         working-directory: dep_root/bin
@@ -184,9 +76,9 @@ jobs:
           chmod +x linuxdeploy*.AppImage
 
       - name: Build Binaries
-        run: |
-          sudo ldconfig
-          scripts/build-appimage.sh
+        env:
+          ML_COMPILER_CACHE: ccache
+        run: scripts/build-appimage.sh
 
       - name: Upload Binaries
         uses: actions/upload-artifact@v7

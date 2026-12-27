@@ -1110,6 +1110,11 @@ int main(int argc, char *argv[])
         engine.rootContext()->setContextProperty("initialView", initialView);
         engine.rootContext()->setContextProperty("isGuiLaunch", commandLineParserResult == GlobalCommandLineParser::NormalStartRequested);
 
+#ifdef MOONLIGHT_CI_TESTS
+        // Load PcView directly without PC discovery or hardware warnings.
+        engine.rootContext()->setContextProperty("isGuiLaunch", false);
+#endif
+
         // The basic render loop doesn't pace animations on its own
         FrameAnimationDriver* animationDriver = nullptr;
         if (qgetenv("QSG_RENDER_LOOP") == "basic") {
@@ -1123,6 +1128,12 @@ int main(int argc, char *argv[])
             return -1;
 
         QQuickWindow* mainWindow = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+#ifdef MOONLIGHT_CI_TESTS
+        extern int runClientTests(QQuickWindow*);
+        QMetaObject::invokeMethod(&app, [mainWindow] {
+            QCoreApplication::exit(runClientTests(mainWindow));
+        }, Qt::QueuedConnection);
+#endif
         if (animationDriver != nullptr && mainWindow != nullptr) {
             animationDriver->setWindow(mainWindow);
         }

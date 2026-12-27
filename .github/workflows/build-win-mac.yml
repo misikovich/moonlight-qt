@@ -10,117 +10,100 @@ on:
         required: true
         type: string
 
+env:
+  CI_VERSION: ${{ inputs.ci_version }}
+
 jobs:
-  build:
-    env:
-      CI_VERSION: ${{ inputs.ci_version }}
+  windows:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Windows
-          - os: windows-2025
-            qt_version: 6.12.1
-          # macOS
-          - os: macos-26
-            qt_version: 6.11.3
-
-    runs-on: ${{ matrix.os }}
-
+        arch: [x64, arm64]
+    runs-on: windows-2025
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
-          submodules: 'recursive'
-          fetch-depth: 1
-
-      - name: Download dependencies (Windows)
-        if: runner.os == 'Windows'
-        run: powershell ./setup-deps.ps1
-
-      - name: Install create-dmg (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          brew install node
-          npm install --global create-dmg
-
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+          submodules: recursive
+      - uses: ./.github/actions/desktop
         with:
-          cache: true
-          set-env: ${{ runner.os != 'Windows' }}
-          add-tools-to-path: ${{ runner.os != 'Windows' }}
-          tools: ${{ runner.os == 'Windows' && 'tools_qtcreator_gui' || '' }}
-          version: ${{ matrix.qt_version }}
-          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e'
+          arch: ${{ matrix.arch }}
 
-      - name: Install Qt ARM64 (Windows)
-        if: runner.os == 'Windows'
-        uses: jurplel/install-qt-action@v4
+      - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
-          cache: true
-          set-env: false
-          add-tools-to-path: false
-          arch: win64_msvc2022_arm64_cross_compiled
-          version: ${{ matrix.qt_version }}
+          key: release-windows-2025-${{ matrix.arch }}
+          variant: sccache
+          max-size: 750M
 
-      - name: Build x64 binaries (Windows)
-        if: runner.os == 'Windows'
-        shell: cmd
-        run: |
-          set "PATH=%QT_PATH%;%PATH%"
-          scripts\build-arch.bat Release x64
+      - name: Compile and deploy
         env:
-          QT_PATH: ${{ runner.workspace }}\Qt\${{ matrix.qt_version }}\msvc2022_64\bin
-
-      - name: Build ARM64 binaries (Windows)
-        if: runner.os == 'Windows'
+          ML_COMPILER_CACHE: sccache
+          # upload-artifact already archives the DLLs and symbols.
+          ML_SKIP_LOCAL_ZIPS: 1
         shell: cmd
-        run: |
-          set "PATH=%QT_PATH%;%PATH%"
-          scripts\build-arch.bat Release arm64
-        env:
-          QT_PATH: ${{ runner.workspace }}\Qt\${{ matrix.qt_version }}\msvc2022_arm64\bin
+        run: scripts\build-arch.bat Release ${{ matrix.arch }}
 
-      - name: Build Package
-        shell: pwsh
-        run: |
-          if ($Env:RUNNER_OS -eq "Windows") {
-            cmd /c scripts\generate-bundle.bat Release
-          } else {
-            bash scripts/generate-dmg.sh Release
-          }
-
-      - name: Upload Binaries (Windows x64)
-        uses: actions/upload-artifact@v7
-        if: runner.os == 'Windows'
+      - uses: actions/upload-artifact@v7
         with:
-          name: Moonlight-${{ runner.os }}-x64-${{ env.CI_VERSION }}
-          path: build/deploy-x64-release/*
+          name: msi-${{ matrix.arch }}
+          path: build/build-${{ matrix.arch }}-release/Moonlight.msi
+          compression-level: 0
+          retention-days: 1
           if-no-files-found: error
 
-      - name: Upload Binaries (Windows arm64)
-        uses: actions/upload-artifact@v7
-        if: runner.os == 'Windows'
+      - uses: actions/upload-artifact@v7
         with:
-          name: Moonlight-${{ runner.os }}-arm64-${{ env.CI_VERSION }}
-          path: build/deploy-arm64-release/*
+          name: Moonlight-Windows-${{ matrix.arch }}-${{ env.CI_VERSION }}
+          path: build/deploy-${{ matrix.arch }}-release/*
           if-no-files-found: error
 
-      - name: Upload Binaries (macOS)
-        uses: actions/upload-artifact@v7
-        if: runner.os == 'macOS'
+      - uses: actions/upload-artifact@v7
         with:
-          name: Moonlight-${{ runner.os }}-${{ env.CI_VERSION }}
+          name: zDevDbgSyms-Windows-${{ matrix.arch }}-${{ env.CI_VERSION }}
+          path: build/symbols-${{ matrix.arch }}-release/*.pdb
+          if-no-files-found: error
+
+  bundle:
+    needs: windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: msi-x64
+          path: build/build-x64-release
+      - uses: actions/download-artifact@v8
+        with:
+          name: msi-arm64
+          path: build/build-arm64-release
+      - name: Verify combined installer builds
+        shell: cmd
+        run: scripts\generate-bundle.bat Release
+
+  macos:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/desktop
+      - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
+        with:
+          key: universal-macos-26
+          max-size: 750M
+      - name: Install create-dmg
+        run: npm install --global create-dmg
+      - name: Build universal DMG
+        env:
+          ML_COMPILER_CACHE: ccache
+        run: bash scripts/generate-dmg.sh Release --deps-ready
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Moonlight-macOS-${{ env.CI_VERSION }}
           path: build/installer-Release/*.dmg
           compression-level: 0
           if-no-files-found: error
-
-      - name: Upload Symbols
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
-          name: zDevDbgSyms-${{ runner.os }}-${{ env.CI_VERSION }}
-          path: |
-            build/installer-*/*.dsym/*
-            build/symbols-*/*.pdb
+          name: zDevDbgSyms-macOS-${{ env.CI_VERSION }}
+          path: build/installer-Release/*.dsym/*
           if-no-files-found: error

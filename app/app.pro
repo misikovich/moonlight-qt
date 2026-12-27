@@ -14,7 +14,7 @@ include(../globaldefs.pri)
 # Since this binds the app against the Qt runtime version, we will only
 # do this for Windows and Mac (when disable-prebuilts is not defined),
 # since they always ship with the matching build of the Qt runtime.
-!disable-prebuilts {
+!disable-prebuilts:!ci-tests {
     win32|macx {
         CONFIG(release, debug|release) {
             CONFIG += qtquickcompiler
@@ -26,6 +26,12 @@ include(../globaldefs.pri)
 # Use "CONFIG+=motion-tools" to get them in a release build.
 CONFIG(debug, debug|release)|motion-tools {
     DEFINES += MOTION_TOOLS
+}
+
+ci-tests {
+    QT += testlib
+    DEFINES += MOONLIGHT_CI_TESTS
+    SOURCES += ../tests/client.cpp
 }
 
 TEMPLATE = app
