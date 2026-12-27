@@ -31,7 +31,7 @@ CONFIG(debug, debug|release)|motion-tools {
 ci-tests {
     QT += testlib
     DEFINES += MOONLIGHT_CI_TESTS
-    SOURCES += ../tests/client.cpp
+    SOURCES += ../tests/client.cpp ../tests/regressions.cpp
 }
 
 TEMPLATE = app

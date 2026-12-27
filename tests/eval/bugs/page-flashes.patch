@@ -1,0 +1,25 @@
+--- a/app/gui/main.qml
++++ b/app/gui/main.qml
+@@ -331,7 +331,7 @@
+         else {
+             // Create a new item. It has to be invisible until the transition starts,
+             // or it would flash up for a moment.
+-            stackView.push(url, {"opacity": 0})
++            stackView.push(url)
+         }
+     }
+ 
+--- a/app/gui/console/PageEnter.qml
++++ b/app/gui/console/PageEnter.qml
+@@ -7,10 +7,9 @@
+     property int direction: 1
+ 
+     SequentialAnimation {
+-        PropertyAction { property: "opacity"; value: 0 }
+         PauseAnimation { duration: Motion.ms.pageDelay }
+         ParallelAnimation {
+-            NumberAnimation { property: "opacity"; to: 1; duration: Motion.ms.pageIn; easing.bezierCurve: Motion.curve.pageIn }
++            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.ms.pageIn; easing.bezierCurve: Motion.curve.pageIn }
+             NumberAnimation {
+                 property: "x"
+                 from: Motion.style.pages === "slide" ? 90 * Theme.u * enter.direction : 0

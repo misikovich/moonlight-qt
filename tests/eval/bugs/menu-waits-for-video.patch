@@ -1,0 +1,11 @@
+--- a/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp
++++ b/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp
+@@ -408,7 +408,7 @@
+     m_VsyncRenderer->prepareToRender();
+ 
+     // Tell overlay manager to use this frontend renderer
+-    Session::get()->getOverlayManager().setOverlayRenderer(m_VsyncRenderer, [this]() { redraw(); });
++    Session::get()->getOverlayManager().setOverlayRenderer(m_VsyncRenderer);
+ 
+     if (m_VsyncRenderer->isRenderThreadSupported()) {
+         m_RenderThread = SDL_CreateThread(Pacer::renderThread, "PacerRender", this);

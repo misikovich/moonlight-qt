@@ -1,0 +1,13 @@
+--- a/app/gui/backdropgradient.cpp
++++ b/app/gui/backdropgradient.cpp
+@@ -126,8 +126,8 @@
+         const double colors[] = { main.redF(), main.greenF(), main.blueF(), other.redF(), other.greenF(), other.blueF() };
+         for (int i = 0; i < Visibility; i++) {
+             m_Channels[i].target = colors[i] * 255;
+-            if (m_Channels[Visibility].value <= 0) {
+-                // Nothing is visible yet, so there is nothing to change from
++            if (m_Channels[Visibility].value <= 0 || m_Animation->state() == QAbstractAnimation::Running) {
++                // Nothing is visible yet or the last change isn't done, so catch up first
+                 m_Channels[i].value = m_Channels[i].target;
+                 m_Channels[i].speed = 0;
+                 m_ColorsChanged = true;

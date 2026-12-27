@@ -1,0 +1,11 @@
+--- a/app/gui/console/PcPanel.qml
++++ b/app/gui/console/PcPanel.qml
+@@ -220,7 +220,7 @@
+         interval: 100
+         onTriggered: {
+             if (!openAdded()) {
+-                if (++attempts < 12) {
++                if (++attempts < 1) {
+                     start()
+                     return
+                 }

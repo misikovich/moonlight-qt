@@ -35,7 +35,10 @@ QT_QUICK_BACKEND=software timeout 10s xvfb-run -a ./app/moonlight   # exit 124 =
 ```
 
 - QML and icons are compiled into the binary (`app/qml.qrc`, `app/resources.qrc`), so rebuild after changing them.
-- Run `python3 tests/run.py` for the same offscreen Qt and SDL checks as pull requests. See [Testing](docs/TESTING.md). Test streaming changes against a real Sunshine host, and say what you could not test: usually Windows, macOS, GPU decoding, HDR, and controllers.
+- Run `python3 tests/run.py` for the same offscreen Qt and SDL checks as pull requests. See [Testing](docs/TESTING.md).
+- When you fix a bug, add a test and a patch that brings the bug back. `python3 tests/eval/run.py <id>` must report it as caught.
+- For anything else, use a portable profile (`portable.dat` in the working directory) and block the network. Changing `HOME` doesn't protect the real settings on macOS.
+- Test streaming changes against a real Sunshine host, and say what you could not test: usually Windows, macOS, GPU decoding, HDR, and controllers.
 - The tools for tuning animations are only in dev builds: debug builds, and release builds configured with `qmake6 -r ... CONFIG+=motion-tools`. Other builds ignore what was changed with them.
 - To build every platform in CI: `gh workflow run build.yml --ref <branch>`.
 

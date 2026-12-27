@@ -2,6 +2,11 @@ name: Client tests
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      score:
+        description: Score the tests by putting old bugs back
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,7 +22,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025, macos-26-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: ${{ inputs.score && 150 || 25 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,6 +40,11 @@ jobs:
             libegl1-mesa-dev libgl1-mesa-dev libopus-dev libsdl2-dev libsdl2-ttf-dev libssl-dev \
             libavcodec-dev libavformat-dev libswscale-dev libva-dev libvdpau-dev libxkbcommon-dev \
             wayland-protocols libdrm-dev libexpat1-dev
+
+      # Ubuntu only lets programs block their own network if this is off
+      - name: Allow the tests to block the network
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - if: runner.os != 'Linux'
         uses: ./.github/actions/desktop
@@ -63,11 +73,20 @@ jobs:
           for /f "usebackq delims=" %%i in (`%VSWHERE% -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvarsall.bat" x64
           python tests\run.py
 
+      - name: Score the tests
+        if: inputs.score && runner.os != 'Windows'
+        env:
+          ML_COMPILER_CACHE: ccache
+        run: python3 tests/eval/run.py --repeat 3
+
       - name: Save test results
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: client-${{ matrix.os }}-${{ github.sha }}
-          path: build/tests/report/
+          path: |
+            build/tests/report/
+            build/eval/results.json
+            build/eval/logs/
           if-no-files-found: error
           retention-days: 7

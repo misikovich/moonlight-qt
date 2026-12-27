@@ -1,0 +1,11 @@
+--- a/app/gui/NavigableMenuItem.qml
++++ b/app/gui/NavigableMenuItem.qml
+@@ -27,7 +27,7 @@
+         visible: parent.checkable
+         checked: parent.checked
+         opacity: parent.enabled ? 1 : 0.4
+-        scale: 0.85
++        scale: 0.85 / Theme.u
+     }
+ 
+     background: Rectangle {

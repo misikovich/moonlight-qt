@@ -1,0 +1,12 @@
+--- a/app/gui/backdropgradient.cpp
++++ b/app/gui/backdropgradient.cpp
+@@ -136,7 +136,8 @@
+     }
+     m_Channels[Visibility].target = main.isValid() ? 255 : 0;
+ 
+-    if (m_Animation->state() != QAbstractAnimation::Running) {
++    // Without a cover there are no new colors to move to
++    if (main.isValid() && m_Animation->state() != QAbstractAnimation::Running) {
+         m_Animation->start();
+     }
+ }
